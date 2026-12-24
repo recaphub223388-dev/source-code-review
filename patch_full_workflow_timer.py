@@ -34,9 +34,7 @@ replace_once(vm,
         val current = _uiState.value
         if (current.workflowRunning) return
         val now = System.currentTimeMillis()
-        val startAt = if (current.workflowStartedAtMs > 0L && current.workflowElapsedMs > 0L) {
-            now - current.workflowElapsedMs
-        } else now
+        val startAt = if (current.workflowStartedAtMs > 0L) current.workflowStartedAtMs else now
         prefs.edit().putLong("workflow_started_at_ms", startAt).apply()
         _uiState.update { it.copy(workflowStartedAtMs = startAt, workflowRunning = true) }
         workflowTimerJob?.cancel()
