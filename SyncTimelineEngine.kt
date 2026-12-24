@@ -493,23 +493,45 @@ object SyncTimelineEngine {
             val rawDurUsAtBase = ((pcm.size.toDouble() / effSpeed) * 1_000_000.0 / TIMELINE_SAMPLE_RATE).toLong()
             val ratioToSlot = rawDurUsAtBase.toDouble() / availableSlotUs.toDouble()
 
-            // Dual-stage duration control:
-            // - Short (<0.88x): NEVER slow down; pad with intentional silence.
-            // - Within 0.88x..1.08x: keep natural speed untouched.
-            // - Overlong (>1.08x): gentle WSOLA stretch capped at MAX_WSOLA_SPEED (1.18f).
-            if (ratioToSlot > 1.08) {
-                val neededSpeed = (pcm.size.toDouble() * 1_000_000.0 / TIMELINE_SAMPLE_RATE) / availableSlotUs.toDouble()
-                effSpeed = neededSpeed.toFloat().coerceIn(clampedBaseSpeed, MAX_WSOLA_SPEED)
-                val wsolaTag = if (neededSpeed <= MAX_WSOLA_SPEED) {
-                    "wsola_${String.format("%.2f", effSpeed)}x"
+            // Calculate the hard slot budget in timeline samples (floor, never round up).
+            // Duration checks and WSOLA output must use the SAME integer sample boundary.
+            val slotSamples = ((availableSlotUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L)
+                .toInt().coerceAtLeast(1)
+            val baseSpeedSamples = (pcm.size.toDouble() / clampedBaseSpeed.toDouble())
+                .roundToInt().coerceAtLeast(1)
+            val targetOutputSamples = min(baseSpeedSamples, slotSamples)
+            val requiresSlotFit = pcm.size > targetOutputSamples
+            val requiredSyncSpeed = pcm.size.toDouble() / targetOutputSamples.toDouble()
+
+            if (requiresSlotFit) {
+                val wsolaTag = if (requiredSyncSpeed <= MAX_WSOLA_SPEED.toDouble()) {
+                    "wsola_exact_${String.format("%.3f", requiredSyncSpeed)}x"
                 } else {
                     "wsola_capped_${String.format("%.2f", MAX_WSOLA_SPEED)}x"
                 }
                 overflowMode = if (overflowMode == "none") wsolaTag else "$overflowMode+$wsolaTag"
+                // Preserve the user's requested base speed unless more compression is
+                // required to fit the verified slot. Never exceed the sync safety cap.
+                effSpeed = max(clampedBaseSpeed, requiredSyncSpeed.toFloat())
+                    .coerceAtMost(max(clampedBaseSpeed, MAX_WSOLA_SPEED))
             }
 
-            val stretched = if (kotlin.math.abs(effSpeed - 1.0f) > 0.03f) {
-                timeStretchWsolaExact(pcm, effSpeed)
+            // Generate an EXACT sample count. A speed-derived rounded duration can land
+            // on the wrong side of a millisecond/slot boundary and trigger a false block.
+            val requestedOutputSamples = if (requiresSlotFit) {
+                slotSamples
+            } else {
+                baseSpeedSamples
+            }
+            val stretched = if (requestedOutputSamples != pcm.size) {
+                val requestedSpeed = pcm.size.toDouble() / requestedOutputSamples.toDouble()
+                if (requiresSlotFit && requestedSpeed > MAX_WSOLA_SPEED.toDouble()) {
+                    // Leave the full clip intact; the existing fail-closed overflow gate
+                    // below will report the real unresolvable overrun.
+                    timeStretchWsolaExact(pcm, MAX_WSOLA_SPEED)
+                } else {
+                    timeStretchWsolaToLength(pcm, requestedOutputSamples)
+                }
             } else {
                 pcm
             }
@@ -896,7 +918,19 @@ object SyncTimelineEngine {
     private fun timeStretchWsolaExact(src: ShortArray, speed: Float): ShortArray {
         if (src.isEmpty() || speed <= 0f) return src
         val outLen = (src.size.toDouble() / speed.toDouble()).roundToInt().coerceAtLeast(1)
+        return timeStretchWsolaToLength(src, outLen)
+    }
+
+    /**
+     * WSOLA with a caller-specified exact output sample count. This avoids duration
+     * rounding across millisecond slot boundaries during dialogue synchronization.
+     */
+    private fun timeStretchWsolaToLength(src: ShortArray, requestedOutLen: Int): ShortArray {
+        if (src.isEmpty()) return src
+        val outLen = requestedOutLen.coerceAtLeast(1)
+        if (outLen == src.size) return src
         if (src.size < 960) return AudioResampler.resampleMono(src, src.size, outLen)
+        val speed = src.size.toDouble() / outLen.toDouble()
 
         val win = 600 // 25 ms @ 24 kHz
         val synHop = win / 2
@@ -1082,7 +1116,10 @@ object SyncTimelineEngine {
             var isEOS = false
             var outEOS = false
             var basePtsUs = -1L
-            var emittedSrcFrames = 0L
+            // Track decoded timeline duration rather than only decoded sample frames.
+            // Media timestamps can contain gaps; counting inserted silence here prevents
+            // the same timestamp gap from being padded again for every later output buffer.
+            var emittedSourceDurationUs = 0L
 
             while (!outEOS) {
                 if (!isEOS) {
@@ -1115,13 +1152,17 @@ object SyncTimelineEngine {
                     val outBuf = codec.getOutputBuffer(outIdx)
                     if (outBuf != null && info.size > 0) {
                         if (basePtsUs < 0L) basePtsUs = info.presentationTimeUs.coerceAtLeast(0L)
-                        val expectedPtsUs = basePtsUs + (emittedSrcFrames * 1_000_000L) / srcRate.toLong()
+                        val expectedPtsUs = basePtsUs + emittedSourceDurationUs
                         val gapUs = info.presentationTimeUs - expectedPtsUs
                         if (gapUs > 20_000L) {
                             val padSamples = ((gapUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L).toInt()
                             if (padSamples > 0 && padSamples < TIMELINE_SAMPLE_RATE * 60) {
                                 bgOut?.write(ByteArray(padSamples * 2))
                                 repeat(padSamples) { pushMetricSample(0) }
+                                // Advance the expected source timeline by the inserted gap.
+                                // Without this, every subsequent buffer appears late and
+                                // the same silence is appended repeatedly.
+                                emittedSourceDurationUs += gapUs
                             }
                         }
 
@@ -1151,7 +1192,7 @@ object SyncTimelineEngine {
                                     if (bgMono != null) bgMono[f] = m
                                 }
                             }
-                            emittedSrcFrames += frames
+                            emittedSourceDurationUs += (frames.toLong() * 1_000_000L) / srcRate.toLong()
 
                             val metricRs = metricResampler.process(rawMono)
                             for (j in metricRs.indices) pushMetricSample(metricRs[j])

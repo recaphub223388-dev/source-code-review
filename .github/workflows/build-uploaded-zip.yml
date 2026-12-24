@@ -2,10 +2,17 @@ name: Build Uploaded RecapFlow MM ZIP
 
 on:
   push:
+    branches: [ main, fix/export-small-overflow-wsola ]
+    paths:
+      - 'recapflow-mm-native-android.zip'
+      - '.github/workflows/build-uploaded-zip.yml'
+      - 'SyncTimelineEngine.kt'
+  pull_request:
     branches: [ main ]
     paths:
       - 'recapflow-mm-native-android.zip'
       - '.github/workflows/build-uploaded-zip.yml'
+      - 'SyncTimelineEngine.kt'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +43,14 @@ jobs:
           unzip -q recapflow-mm-native-android.zip -d project
           test -f project/app/build.gradle.kts
           test -f project/app/src/main/AndroidManifest.xml
+      - name: Apply reviewed sync fix to extracted Android source
+        run: |
+          set -euo pipefail
+          target="$(find project/app/src/main/java -name SyncTimelineEngine.kt -print -quit)"
+          test -n "$target"
+          cp SyncTimelineEngine.kt "$target"
+          echo "Patched source: $target"
+          grep -n "requiresSlotFit" "$target"
       - name: Download original Myanmar Unicode Fonts
         working-directory: project
         run: |
@@ -49,6 +64,18 @@ jobs:
           ls -lh app/src/main/res/font
           echo "=== SHA-256 ==="
           sha256sum app/src/main/res/font/*.ttf
+      - name: Package patched Android source
+        run: |
+          set -euo pipefail
+          cd project
+          zip -qr ../RecapFlow-MM-Patched-Source.zip .
+      - name: Upload patched Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecapFlow-MM-Patched-Source-ZIP
+          path: RecapFlow-MM-Patched-Source.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
