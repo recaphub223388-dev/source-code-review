@@ -6,6 +6,11 @@ on:
     paths:
       - 'recapflow-mm-native-android.zip'
       - '.github/workflows/build-uploaded-zip.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'recapflow-mm-native-android.zip'
+      - '.github/workflows/build-uploaded-zip.yml'
   workflow_dispatch:
 
 permissions:
