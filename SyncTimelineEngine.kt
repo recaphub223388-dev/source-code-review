@@ -366,7 +366,7 @@ object SyncTimelineEngine {
                 verifiedQuietEndMs = if (quietEndUs > endMs * 1000L) quietEndUs / 1000L else null
             )
         }
-        val timelinePlan = TimelinePlannerV2.plan(mode, plannerInputs, videoDurationUs / 1000L)
+        val timelinePlan = TimelinePlannerV2.plan(mode, plannerInputs, videoDurationUs / 1000L, clampedBaseSpeed.toDouble())
         if (!timelinePlan.isValid) {
             try { bgPcmFile?.delete() } catch (_: Exception) {}
             throw SyncOverflowException(timelinePlan.failures.map { failure ->
