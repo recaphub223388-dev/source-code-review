@@ -260,7 +260,7 @@ replace_once(
 )
 replace_once(
     api_path,
-    "        val transcript = segments.take(220).joinToString(\"\\n\") { \"\${it.index}: \${it.originalText}\" }.take(12_000)\n",
-    "        val transcriptSampleIndices = if (segments.size <= 360) segments.indices.toList() else {\n            (0 until 360).map { sample -> (sample.toLong() * (segments.size - 1).toLong() / 359L).toInt() }.distinct()\n        }\n        val transcript = transcriptSampleIndices.joinToString(\"\\n\") { idx ->\n            val seg = segments[idx]\n            \"\${seg.index} [\${seg.startMs / 1000L}s]: \${seg.originalText}\"\n        }.take(18_000)\n",
+    "        val transcript = segments.take(220).joinToString(\"\\n\") { \"${it.index}: ${it.originalText}\" }.take(12_000)\n",
+    "        val transcriptSampleIndices = if (segments.size <= 360) segments.indices.toList() else {\n            (0 until 360).map { sample -> (sample.toLong() * (segments.size - 1).toLong() / 359L).toInt() }.distinct()\n        }\n        val transcript = transcriptSampleIndices.joinToString(\"\\n\") { idx ->\n            val seg = segments[idx]\n            \"${seg.index} [${seg.startMs / 1000L}s]: \${seg.originalText}\"\n        }.take(18_000)\n",
     "sample character evidence across the full two-hour transcript",
 )
