@@ -139,7 +139,7 @@ api_voice_old = r'''        val edgeFallbackId = if (voice.isGemini) {
                         try {
                             synthesizeEdgeTts(text, edgeFallbackId, bakedSpeed, ttsServerUrl, outFile)
                         } catch (eErr: Exception) {
-                            throw IllegalStateException("Gemini failed | Edge fallback failed")
+                            throw IllegalStateException("Gemini failed (${gErr.message}) | Edge fallback failed (${eErr.message})")
                         }
                     }
                 } else {
@@ -150,7 +150,7 @@ api_voice_old = r'''        val edgeFallbackId = if (voice.isGemini) {
                             try {
                                 synthesizeGeminiTts(text, geminiFallbackId, geminiKeys, outFile)
                             } catch (gErr: Exception) {
-                                throw IllegalStateException("Edge failed | Gemini fallback failed")
+                                throw IllegalStateException("Edge failed (${eErr.message}) | Gemini fallback failed (${gErr.message})")
                             }
                         } else {
                             throw eErr
