@@ -38,12 +38,12 @@ api_insert = '''    /**
         val frames = keyframeBase64List.filter { it.isNotBlank() }.take(12)
         if (frames.isEmpty() || geminiKeys.isEmpty()) return@withContext ""
         val prompt = buildString {
-            append("You are analyzing ordered visual samples from a complete movie/video for a Burmese localization workflow.\\n")
-            if (movieTitle.isNotBlank()) append("Title hint: $movieTitle\\n")
-            append("The attached images are sampled in chronological order from the beginning to the end of the source video. They are sparse samples, NOT a complete scene record.\\n")
-            append("Create a concise visual story map (max 1800 characters): identify recurring visible characters, their apparent relationships only when supported, major locations, visible actions, and broad story progression in chronological order.\\n")
-            append("Do NOT invent dialogue, names, motives, unseen events, or exact plot details. Mark uncertain details as unknown. Do not infer gender or kinship from appearance alone unless unmistakable.\\n")
-            append("For RECAP, emphasize story continuity and important visual events. For DUBBING/VIDEO_TRANSLATE, emphasize recurring character identity and who appears to be speaking in the visible samples.\\n")
+            append("You are analyzing ordered visual samples from a complete movie/video for a Burmese localization workflow.\n")
+            if (movieTitle.isNotBlank()) append("Title hint: $movieTitle\n")
+            append("The attached images are sampled in chronological order from the beginning to the end of the source video. They are sparse samples, NOT a complete scene record.\n")
+            append("Create a concise visual story map (max 1800 characters): identify recurring visible characters, their apparent relationships only when supported, major locations, visible actions, and broad story progression in chronological order.\n")
+            append("Do NOT invent dialogue, names, motives, unseen events, or exact plot details. Mark uncertain details as unknown. Do not infer gender or kinship from appearance alone unless unmistakable.\n")
+            append("For RECAP, emphasize story continuity and important visual events. For DUBBING/VIDEO_TRANSLATE, emphasize recurring character identity and who appears to be speaking in the visible samples.\n")
             append("Mode: ${mode.name}. Return plain text only, no markdown.")
         }
         try {
@@ -56,8 +56,8 @@ api_insert = '''    /**
 '''
 replace_once(
     api_path,
-    "    /**\\n     * Extracts evidence-backed speaker genders and family relationships across the whole script\\n",
-    api_insert + "    /**\\n     * Extracts evidence-backed speaker genders and family relationships across the whole script\\n",
+    "    /**\n     * Extracts evidence-backed speaker genders and family relationships across the whole script\n",
+    api_insert + "    /**\n     * Extracts evidence-backed speaker genders and family relationships across the whole script\n",
     "add multimodal whole-video context analysis",
 )
 
@@ -85,7 +85,7 @@ vm_new = '''                    val keyframes = if (scriptUri != null) {
                         )
                     } else ""
                     val combinedContext = buildString {
-                        if (videoContext.isNotBlank()) append("VIDEO VISUAL CONTEXT (sparse chronological samples; do not invent missing events):\\n$videoContext\\n\\n")
+                        if (videoContext.isNotBlank()) append("VIDEO VISUAL CONTEXT (sparse chronological samples; do not invent missing events):\n$videoContext\n\n")
                         if (state.prevContext.isNotBlank()) append(state.prevContext)
                     }
                     val generated = ApiClient.generateBurmeseScript(
@@ -93,27 +93,27 @@ vm_new = '''                    val keyframes = if (scriptUri != null) {
 replace_once(vm_path, vm_old, vm_new, "add video-first context to one-tap AI Script")
 replace_once(
     vm_path,
-    "                        prevContext = state.prevContext,\\n                        movieTitle = state.movieTitle,\\n",
-    "                        prevContext = combinedContext,\\n                        movieTitle = state.movieTitle,\\n",
+    "                        prevContext = state.prevContext,\n                        movieTitle = state.movieTitle,\n",
+    "                        prevContext = combinedContext,\n                        movieTitle = state.movieTitle,\n",
     "feed visual context into every script batch",
 )
 replace_once(
     vm_path,
-    "            val fractions = listOf(0.10, 0.35, 0.65, 0.85)\\n",
-    "            // Twelve chronological samples provide broad coverage for videos up to two hours\\n            // without uploading hundreds of frames or creating excessive API latency.\\n            val fractions = listOf(0.04, 0.12, 0.20, 0.28, 0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92)\\n",
+    "            val fractions = listOf(0.10, 0.35, 0.65, 0.85)\n",
+    "            // Twelve chronological samples provide broad coverage for videos up to two hours\n            // without uploading hundreds of frames or creating excessive API latency.\n            val fractions = listOf(0.04, 0.12, 0.20, 0.28, 0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84, 0.92)\n",
     "sample 12 points across a long video",
 )
-replace_once(vm_path, "                    val maxW = 512\\n", "                    val maxW = 448\\n", "reduce sampled frame payload size")
+replace_once(vm_path, "                    val maxW = 512\n", "                    val maxW = 448\n", "reduce sampled frame payload size")
 replace_once(
     vm_path,
-    "                    target.compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, baos)\\n",
-    "                    target.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, baos)\\n",
+    "                    target.compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, baos)\n",
+    "                    target.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, baos)\n",
     "compress sampled frames efficiently",
 )
 replace_once(
     vm_path,
-    "     * Extracts up to 4 lightweight JPEG keyframes (10%, 35%, 65%, 85%, max 512px wide, q=65)\\n     * so Gemini can visually identify character genders (e.g. teenage son vs daughter)\\n     * even when the Chinese transcript never explicitly says 儿子/女儿.\\n",
-    "     * Extracts 12 lightweight JPEG keyframes evenly across the full source video (max 448px wide, q=55)\\n     * This provides broad visual continuity for the one-tap script pipeline without uploading every frame.\\n",
+    "     * Extracts up to 4 lightweight JPEG keyframes (10%, 35%, 65%, 85%, max 512px wide, q=65)\n     * so Gemini can visually identify character genders (e.g. teenage son vs daughter)\n     * even when the Chinese transcript never explicitly says 儿子/女儿.\n",
+    "     * Extracts 12 lightweight JPEG keyframes evenly across the full source video (max 448px wide, q=55)\n     * This provides broad visual continuity for the one-tap script pipeline without uploading every frame.\n",
     "update frame sampler documentation",
 )
 
