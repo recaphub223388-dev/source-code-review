@@ -17,6 +17,13 @@ jobs:
     steps:
       - name: Checkout uploaded ZIP
         uses: actions/checkout@v4
+      - name: Upload exact source ZIP for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecapFlow-MM-Exact-Source-ZIP
+          path: recapflow-mm-native-android.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -56,5 +63,3 @@ jobs:
           path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
-
-# Trigger build validation for the newly uploaded source archive.
