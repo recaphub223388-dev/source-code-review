@@ -54,6 +54,16 @@ replace_once(vm, """                val bundle = VideoExporter.exportVideoWithRe
 """, """                awaitThermalSafe(appCtx, "MP4 Export")
                 val bundle = VideoExporter.exportVideoWithReport(appCtx, uri, state.segments, state.exportConfig, workDir, state.sourceSyncMap)
 """, "thermal check before MP4 export")
+replace_once(service, """    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannel(this)
+        acquireLocks()
+    }
+""", """    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannel(this)
+    }
+""", "do not acquire indefinite wake lock before foreground promotion")
 replace_once(service, """        ensureNotificationChannel(this)
         acquireLocks()
 """, """        ensureNotificationChannel(this)
