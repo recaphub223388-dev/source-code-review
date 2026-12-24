@@ -118,3 +118,128 @@ replace_once(
 )
 
 print("Two-hour video-first script patch completed.")
+
+
+api_voice_old = r'''        val edgeFallbackId = if (voice.isGemini) {
+            if (voice in listOf(EdgeVoice.KHINKHIN, EdgeVoice.HNINHNIN, EdgeVoice.SUSU)) EdgeVoice.NILAR.id else EdgeVoice.THIHA.id
+        } else voice.id
+
+        val geminiFallbackId = if (!voice.isGemini) {
+            if (voice == EdgeVoice.NILAR || voice == EdgeVoice.JENNY) EdgeVoice.KHINKHIN.id else EdgeVoice.ZAWZAW.id
+        } else voice.id
+
+        return when (engine) {
+            AudioEngineOption.EDGE_ONLY -> synthesizeEdgeTts(text, edgeFallbackId, bakedSpeed, ttsServerUrl, outFile)
+            AudioEngineOption.GEMINI_ONLY -> synthesizeGeminiTts(text, geminiFallbackId, geminiKeys, outFile)
+            AudioEngineOption.AUTO -> {
+                if (voice.isGemini) {
+                    try {
+                        synthesizeGeminiTts(text, geminiFallbackId, geminiKeys, outFile)
+                    } catch (gErr: Exception) {
+                        try {
+                            synthesizeEdgeTts(text, edgeFallbackId, bakedSpeed, ttsServerUrl, outFile)
+                        } catch (eErr: Exception) {
+                            throw IllegalStateException("Gemini failed | Edge fallback failed")
+                        }
+                    }
+                } else {
+                    try {
+                        synthesizeEdgeTts(text, edgeFallbackId, bakedSpeed, ttsServerUrl, outFile)
+                    } catch (eErr: Exception) {
+                        if (geminiKeys.isNotEmpty()) {
+                            try {
+                                synthesizeGeminiTts(text, geminiFallbackId, geminiKeys, outFile)
+                            } catch (gErr: Exception) {
+                                throw IllegalStateException("Edge failed | Gemini fallback failed")
+                            }
+                        } else {
+                            throw eErr
+                        }
+                    }
+                }
+            }
+        }
+'''
+api_voice_new = r'''        // Never silently substitute another speaker: provider fallback previously made many
+        // distinct Gemini voice IDs sound like the same Thiha/Nilar Edge voice.
+        return when (engine) {
+            AudioEngineOption.EDGE_ONLY -> {
+                if (voice.isGemini) throw IllegalStateException("ဒီအသံက Gemini TTS ဖြစ်လို့ Audio Engine ကို AUTO သို့မဟုတ် GEMINI_ONLY ရွေးပါ")
+                synthesizeEdgeTts(text, voice.id, bakedSpeed, ttsServerUrl, outFile)
+            }
+            AudioEngineOption.GEMINI_ONLY -> {
+                if (!voice.isGemini) throw IllegalStateException("ဒီအသံက Edge TTS ဖြစ်လို့ Audio Engine ကို AUTO သို့မဟုတ် EDGE_ONLY ရွေးပါ")
+                synthesizeGeminiTts(text, voice.id, geminiKeys, outFile)
+            }
+            AudioEngineOption.AUTO -> {
+                if (voice.isGemini) synthesizeGeminiTts(text, voice.id, geminiKeys, outFile)
+                else synthesizeEdgeTts(text, voice.id, bakedSpeed, ttsServerUrl, outFile)
+            }
+        }
+'''
+replace_once(api_path, api_voice_old, api_voice_new, "prevent silent voice substitution")
+
+api_context_old = r'''                        val localCtx = if (startIdx > 0) {
+                            workingSegments.subList(maxOf(0, startIdx - 10), startIdx)
+                                .joinToString(" | ") { "${it.index}: ${it.originalText}" }
+                                .take(900)
+                        } else prevContext
+'''
+api_context_new = r'''                        val recentSourceContext = if (startIdx > 0) {
+                            workingSegments.subList(maxOf(0, startIdx - 10), startIdx)
+                                .joinToString(" | ") { "${it.index}: ${it.originalText}" }
+                                .take(900)
+                        } else ""
+                        val localCtx = buildString {
+                            if (prevContext.isNotBlank()) append("Whole-video visual/story context:\n").append(prevContext).append("\n")
+                            if (recentSourceContext.isNotBlank()) append("Recent source context:\n").append(recentSourceContext)
+                        }.take(1500)
+'''
+replace_once(api_path, api_context_old, api_context_new, "carry video context into every parallel script batch")
+
+ui_old = r'''            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = { vm.runWhisperTranscribe() },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B2850))
+                ) {
+                    Text("Whisper", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = { vm.runAiScript() },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VioletAccent)
+                ) {
+                    Text("AI Script", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = { vm.addScene() },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Text("+ Scene", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                }
+            }
+'''
+ui_new = r'''            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = { vm.runAiScript() },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VioletAccent)
+                ) {
+                    Text("AI Script · Auto", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = { vm.addScene() },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Text("+ Scene", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                }
+            }
+'''
+replace_once(root / "app/src/main/java/com/recapflow/mm/MainActivity.kt", ui_old, ui_new, "replace two-step Whisper/Script buttons with one-tap AI Script")
