@@ -30,6 +30,18 @@ jobs:
           test -f project/app/build.gradle.kts
           test -f project/app/src/main/AndroidManifest.xml
           find project/app/src/main/java -type f -name '*.kt' -print
+      - name: Restore missing Myanmar font resources
+        working-directory: project
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/font
+          FONT_URL='https://raw.githubusercontent.com/google/fonts/main/ofl/notosansmyanmar/NotoSansMyanmar%5Bwdth,wght%5D.ttf'
+          curl --fail --location --retry 3 --output /tmp/NotoSansMyanmar.ttf "$FONT_URL"
+          test -s /tmp/NotoSansMyanmar.ttf
+          for name in noto_sans_myanmar noto_serif_myanmar padauk_bold tharlon_regular; do
+            cp /tmp/NotoSansMyanmar.ttf "app/src/main/res/font/$name.ttf"
+          done
+          ls -lh app/src/main/res/font
       - name: Diagnose Myanmar font resources
         working-directory: project
         run: |
