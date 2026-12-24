@@ -9,6 +9,7 @@ internal object TimelinePlannerV2 {
     const val MAX_WSOLA_SPEED = 1.18
     private const val NARRATION_PAUSE_MS = 120L
     private const val MAX_NARRATOR_SHIFT_MS = 450L
+    private const val MAX_DIALOGUE_RIPPLE_SHIFT_MS = 450L
 
     data class Input(
         val segmentIndex: Int,
@@ -75,40 +76,70 @@ internal object TimelinePlannerV2 {
     private fun planDubbing(inputs: List<Input>, videoDurationMs: Long, requestedSpeed: Double): Result {
         val placements = ArrayList<Placement>(inputs.size)
         val failures = ArrayList<Failure>()
+        val videoSamples = msToSamples(videoDurationMs)
         var previousEndSample = -1L
+
         for (i in inputs.indices) {
             val item = inputs[i]
             val isNarrator = item.role == SegmentRole.NARRATOR
             val sourceStartMs = item.sourceStartMs.coerceAtLeast(0L)
             val nextStartMs = inputs.getOrNull(i + 1)?.sourceStartMs?.coerceAtLeast(0L)
             val ownEndMs = maxOf(item.sourceEndMs, sourceStartMs + 1L)
-            val quietEndMs = item.verifiedQuietEndMs?.coerceAtLeast(ownEndMs) ?: ownEndMs
-            val safeEndMs = if (nextStartMs == null) minOf(quietEndMs, videoDurationMs) else minOf(quietEndMs, nextStartMs - SEQUENTIAL_GUARD_MS, videoDurationMs)
-            val startSample = if (isNarrator) {
-                val hint = msToSamples(sourceStartMs)
-                if (previousEndSample < 0L) hint else maxOf(hint, previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS))
+            val verifiedEndMs = item.verifiedQuietEndMs?.coerceAtLeast(ownEndMs) ?: ownEndMs
+
+            // A clip may use its own source interval plus only independently verified quiet.
+            // If even the bounded WSOLA duration does not fit, ripple later clips forward
+            // instead of truncating speech or pretending unverified source audio is silent.
+            val sourceWindowEndMs = if (nextStartMs == null) {
+                minOf(verifiedEndMs, videoDurationMs)
             } else {
-                msToSamples(sourceStartMs)
+                minOf(verifiedEndMs, nextStartMs - SEQUENTIAL_GUARD_MS, videoDurationMs)
+            }
+            val sourceWindowSamples = msToSamples((sourceWindowEndMs - sourceStartMs).coerceAtLeast(0L))
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val requestedSamples = (item.audioSamples.toDouble() / requestedSpeed).roundToInt().coerceAtLeast(1)
+            val maxAllowedSpeed = maxOf(MAX_WSOLA_SPEED, requestedSpeed)
+            val minimumSafeSamples = kotlin.math.ceil(item.audioSamples.toDouble() / maxAllowedSpeed).toLong()
+                .coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val outputSamples = if (requestedSamples <= sourceWindowSamples) {
+                requestedSamples
+            } else {
+                minOf(requestedSamples, minimumSafeSamples)
+            }
+
+            val sourceAnchorSample = msToSamples(sourceStartMs)
+            val earliestAfterPrevious = if (previousEndSample < 0L) sourceAnchorSample
+                else previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS)
+            val startSample = if (isNarrator) {
+                maxOf(sourceAnchorSample, earliestAfterPrevious)
+            } else {
+                maxOf(sourceAnchorSample, earliestAfterPrevious)
             }
             val startMs = samplesToMs(startSample)
             val shiftMs = (startMs - sourceStartMs).coerceAtLeast(0L)
-            val availableSamples = msToSamples((safeEndMs - startMs).coerceAtLeast(0L))
+            val requiredSpeed = if (outputSamples > 0) item.audioSamples.toDouble() / outputSamples.toDouble()
+                else Double.POSITIVE_INFINITY
+            val availableToVideoEnd = (videoSamples - startSample).coerceAtLeast(0L)
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            val requestedSamples = (item.audioSamples.toDouble() / requestedSpeed).roundToInt().coerceAtLeast(1)
-            val outputSamples = minOf(requestedSamples, availableSamples)
-            val requiredSpeed = if (outputSamples > 0) item.audioSamples.toDouble() / outputSamples.toDouble() else Double.POSITIVE_INFINITY
+
             val reason = when {
-                isNarrator && shiftMs > MAX_NARRATOR_SHIFT_MS -> "Narrator would shift ${shiftMs}ms beyond the ${MAX_NARRATOR_SHIFT_MS}ms limit"
-                !isNarrator && previousEndSample >= 0L && startSample < previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS) ->
-                    "Previous clip cannot finish before this locked dialogue anchor with the ${SEQUENTIAL_GUARD_MS}ms guard"
-                availableSamples <= 0 -> "No source-time window remains after preserving the ${SEQUENTIAL_GUARD_MS}ms guard"
-                requiredSpeed > maxOf(MAX_WSOLA_SPEED, requestedSpeed) -> "Complete TTS clip exceeds source window at bounded WSOLA speed"
+                isNarrator && shiftMs > MAX_NARRATOR_SHIFT_MS ->
+                    "Narrator would shift ${shiftMs}ms beyond the ${MAX_NARRATOR_SHIFT_MS}ms limit"
+                !isNarrator && shiftMs > MAX_DIALOGUE_RIPPLE_SHIFT_MS ->
+                    "Ripple alignment would shift dialogue ${shiftMs}ms beyond the ${MAX_DIALOGUE_RIPPLE_SHIFT_MS}ms safety limit"
+                requiredSpeed > maxAllowedSpeed + 0.0001 ->
+                    "Complete TTS clip exceeds the bounded WSOLA speed"
+                outputSamples > availableToVideoEnd ->
+                    "Complete TTS clip would extend beyond video end after ripple alignment"
                 else -> null
             }
+
             if (reason != null) {
-                failures += Failure(item.segmentIndex, item.audioSamples, availableSamples, requiredSpeed, item.role, reason)
+                failures += Failure(item.segmentIndex, item.audioSamples, availableToVideoEnd,
+                    requiredSpeed, item.role, reason)
                 continue
             }
+
             placements += Placement(item.segmentIndex, startSample, outputSamples, item.audioSamples,
                 requiredSpeed, !isNarrator)
             previousEndSample = startSample + outputSamples
