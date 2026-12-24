@@ -91,14 +91,23 @@ replace_once(vm,
 """,
     "resume live timer after process restart")
 
-# Start timer at whichever first stage the user enters.
-for marker, label in [
-    ("    fun runWhisperTranscribe() {\n        val state = _uiState.value\n", "start timer for manual Whisper stage"),
-    ("    fun runAiScript() {\n        val state = _uiState.value\n", "start timer for Auto AI Script stage"),
-    ("    fun runGenerateTts() {\n        val state = _uiState.value\n", "continue timer through TTS stage"),
-    ("    fun runExportMp4() {\n        val state = _uiState.value\n", "continue timer through MP4 export stage"),
-]:
-    replace_once(vm, marker, marker + "        startWorkflowTimer()\n", label)
+# Start only after each stage's input/key validation has passed.
+replace_once(vm,
+    "        if (state.keys.groqKey.isBlank()) {\n            _uiState.update { it.copy(activeTab = AppTab.KEYS, statusLog = \"Keys tab မှာ Groq API Key ထည့်ပေးပါ bro\") }\n            return\n        }\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "        if (state.keys.groqKey.isBlank()) {\n            _uiState.update { it.copy(activeTab = AppTab.KEYS, statusLog = \"Keys tab မှာ Groq API Key ထည့်ပေးပါ bro\") }\n            return\n        }\n        startWorkflowTimer()\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "start timer after Whisper validation")
+replace_once(vm,
+    "        if (state.keys.geminiKeys.isEmpty()) {\n            _uiState.update { it.copy(activeTab = AppTab.KEYS, statusLog = \"Keys tab မှာ Gemini API Key ထည့်ပေးပါ bro\") }\n            return\n        }\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "        if (state.keys.geminiKeys.isEmpty()) {\n            _uiState.update { it.copy(activeTab = AppTab.KEYS, statusLog = \"Keys tab မှာ Gemini API Key ထည့်ပေးပါ bro\") }\n            return\n        }\n        startWorkflowTimer()\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "start timer after AI Script validation")
+replace_once(vm,
+    "        if (valid.isEmpty()) {\n            _uiState.update { it.copy(statusLog = \"အရင်ဆုံး မြန်မာ Script ထုတ်ပေးပါ bro\") }\n            return\n        }\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "        if (valid.isEmpty()) {\n            _uiState.update { it.copy(statusLog = \"အရင်ဆုံး မြန်မာ Script ထုတ်ပေးပါ bro\") }\n            return\n        }\n        startWorkflowTimer()\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "start timer after TTS validation")
+replace_once(vm,
+    "        val uri = state.selectedVideoUri ?: run {\n            _uiState.update { it.copy(statusLog = \"Video File အရင်ရွေးပေးပါ bro\") }\n            return\n        }\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "        val uri = state.selectedVideoUri ?: run {\n            _uiState.update { it.copy(statusLog = \"Video File အရင်ရွေးပေးပါ bro\") }\n            return\n        }\n        startWorkflowTimer()\n        viewModelScope.launch(Dispatchers.Default) {\n",
+    "start timer after Export validation")
 
 replace_once(vm,
     '                val reportMsg = bundle.postReport.shortSummary()\n',
