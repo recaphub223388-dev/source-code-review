@@ -32,7 +32,7 @@ replace_once(vm, """    private fun formatWorkflowDuration(ms: Long): String {
 replace_once(vm, """                            if (android.os.Build.VERSION.SDK_INT >= 29 && powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
                                 throw IllegalStateException("ဖုန်းအပူချိန်မြင့်နေပါတယ်။ ခဏအေးအောင်ထားပြီး ပြန်စပါ။ ပြီးပြီးသား Whisper chunks တွေကို သိမ်းထားပြီးသားဖြစ်လို့ ပြန်မလုပ်ရပါ။")
                             }
-""", """                            awaitThermalSafe(appCtx, "Whisper \${chunkIndex + 1}/\${chunks.size}")
+""", """                            awaitThermalSafe(appCtx, "Whisper " + (chunkIndex + 1) + "/" + chunks.size + "")
 """, "pause and auto-resume Whisper instead of failing the workflow")
 replace_once(vm, """                for (idx in updated.indices) {
                     val seg = updated[idx]
@@ -40,7 +40,7 @@ replace_once(vm, """                for (idx in updated.indices) {
 """, """                for (idx in updated.indices) {
                     val seg = updated[idx]
                     if (seg.burmeseText.isBlank()) continue
-                    awaitThermalSafe(appCtx, "TTS \${idx + 1}/\${updated.size}")
+                    awaitThermalSafe(appCtx, "TTS " + (idx + 1) + "/" + updated.size + "")
 """, "thermal pause between TTS segments")
 replace_once(vm, """                            try {
                                 ApiClient.synthesizeVoice(
