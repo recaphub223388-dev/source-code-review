@@ -36,29 +36,39 @@ internal object TimelinePlannerV2 {
         val isValid: Boolean get() = failures.isEmpty()
     }
 
-    fun plan(mode: AppMode, inputs: List<Input>): Result {
+    fun plan(mode: AppMode, inputs: List<Input>, videoDurationMs: Long): Result {
         val ordered = inputs.filter { it.audioSamples > 0 }.sortedBy { it.sourceStartMs }
         if (ordered.isEmpty()) return Result(emptyList(), emptyList())
         return if (mode == AppMode.RECAP || mode == AppMode.TRANSLATE_RECAP) {
-            planNarration(ordered)
+            planNarration(ordered, videoDurationMs)
         } else {
-            planDubbing(ordered)
+            planDubbing(ordered, videoDurationMs)
         }
     }
 
-    private fun planNarration(inputs: List<Input>): Result {
+    private fun planNarration(inputs: List<Input>, videoDurationMs: Long): Result {
         val placements = ArrayList<Placement>(inputs.size)
+        val failures = ArrayList<Failure>()
+        val videoSamples = msToSamples(videoDurationMs)
         var cursor = 0L
-        for (item in inputs) {
+        for (i in inputs.indices) {
+            val item = inputs[i]
             val hint = msToSamples(item.sourceStartMs.coerceAtLeast(0L))
             val start = maxOf(cursor, hint)
+            val available = (videoSamples - start).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            if (item.audioSamples > available) {
+                failures += Failure(item.segmentIndex, item.audioSamples, available, 1.0, item.role,
+                    "Complete narration would extend beyond the video end; speech is not truncated")
+                continue
+            }
             placements += Placement(item.segmentIndex, start, item.audioSamples, item.audioSamples, 1.0, false)
-            cursor = start + item.audioSamples + msToSamples(NARRATION_PAUSE_MS)
+            cursor = start + item.audioSamples
+            if (i < inputs.lastIndex) cursor += msToSamples(NARRATION_PAUSE_MS)
         }
-        return Result(placements, emptyList())
+        return Result(placements, failures)
     }
 
-    private fun planDubbing(inputs: List<Input>): Result {
+    private fun planDubbing(inputs: List<Input>, videoDurationMs: Long): Result {
         val placements = ArrayList<Placement>(inputs.size)
         val failures = ArrayList<Failure>()
         var previousEndSample = -1L
@@ -69,7 +79,7 @@ internal object TimelinePlannerV2 {
             val nextStartMs = inputs.getOrNull(i + 1)?.sourceStartMs?.coerceAtLeast(0L)
             val ownEndMs = maxOf(item.sourceEndMs, sourceStartMs + 1L)
             val quietEndMs = item.verifiedQuietEndMs?.coerceAtLeast(ownEndMs) ?: ownEndMs
-            val safeEndMs = if (nextStartMs == null) quietEndMs else minOf(quietEndMs, nextStartMs - SEQUENTIAL_GUARD_MS)
+            val safeEndMs = if (nextStartMs == null) minOf(quietEndMs, videoDurationMs) else minOf(quietEndMs, nextStartMs - SEQUENTIAL_GUARD_MS, videoDurationMs)
             val startSample = if (isNarrator) {
                 val hint = msToSamples(sourceStartMs)
                 if (previousEndSample < 0L) hint else maxOf(hint, previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS))
