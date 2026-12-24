@@ -1116,7 +1116,10 @@ object SyncTimelineEngine {
             var isEOS = false
             var outEOS = false
             var basePtsUs = -1L
-            var emittedSrcFrames = 0L
+            // Track decoded timeline duration rather than only decoded sample frames.
+            // Media timestamps can contain gaps; counting inserted silence here prevents
+            // the same timestamp gap from being padded again for every later output buffer.
+            var emittedSourceDurationUs = 0L
 
             while (!outEOS) {
                 if (!isEOS) {
@@ -1149,13 +1152,17 @@ object SyncTimelineEngine {
                     val outBuf = codec.getOutputBuffer(outIdx)
                     if (outBuf != null && info.size > 0) {
                         if (basePtsUs < 0L) basePtsUs = info.presentationTimeUs.coerceAtLeast(0L)
-                        val expectedPtsUs = basePtsUs + (emittedSrcFrames * 1_000_000L) / srcRate.toLong()
+                        val expectedPtsUs = basePtsUs + emittedSourceDurationUs
                         val gapUs = info.presentationTimeUs - expectedPtsUs
                         if (gapUs > 20_000L) {
                             val padSamples = ((gapUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L).toInt()
                             if (padSamples > 0 && padSamples < TIMELINE_SAMPLE_RATE * 60) {
                                 bgOut?.write(ByteArray(padSamples * 2))
                                 repeat(padSamples) { pushMetricSample(0) }
+                                // Advance the expected source timeline by the inserted gap.
+                                // Without this, every subsequent buffer appears late and
+                                // the same silence is appended repeatedly.
+                                emittedSourceDurationUs += gapUs
                             }
                         }
 
@@ -1185,7 +1192,7 @@ object SyncTimelineEngine {
                                     if (bgMono != null) bgMono[f] = m
                                 }
                             }
-                            emittedSrcFrames += frames
+                            emittedSourceDurationUs += (frames.toLong() * 1_000_000L) / srcRate.toLong()
 
                             val metricRs = metricResampler.process(rawMono)
                             for (j in metricRs.indices) pushMetricSample(metricRs[j])
