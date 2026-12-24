@@ -366,8 +366,9 @@ object SyncTimelineEngine {
                 verifiedQuietEndMs = if (quietEndUs > endMs * 1000L) quietEndUs / 1000L else null
             )
         }
-        val timelinePlan = TimelinePlannerV2.plan(mode, plannerInputs)
+        val timelinePlan = TimelinePlannerV2.plan(mode, plannerInputs, videoDurationUs / 1000L)
         if (!timelinePlan.isValid) {
+            try { bgPcmFile?.delete() } catch (_: Exception) {}
             throw SyncOverflowException(timelinePlan.failures.map { failure ->
                 val sourceMs = failure.sourceSamples.toLong() * 1000L / TIMELINE_SAMPLE_RATE
                 val availableMs = failure.availableSamples.toLong() * 1000L / TIMELINE_SAMPLE_RATE
@@ -571,14 +572,13 @@ object SyncTimelineEngine {
 
             // Preserve full spoken clip unless it literally exceeds total video duration
             val maxSamplesRemaining = (targetTotalSamples - startSample).toInt().coerceAtLeast(0)
-            val finalPcm = if (normalized.size > maxSamplesRemaining) {
-                warnings.add(
-                    "Segment #${seg.index} exceeds total video end by ${(normalized.size - maxSamplesRemaining) * 1000L / TIMELINE_SAMPLE_RATE} ms."
+            if (normalized.size > maxSamplesRemaining) {
+                throw SyncBuildException(
+                    "Scene " + (seg.index + 1) + " would extend beyond the video end; refusing to truncate spoken audio",
+                    listOf(seg.index)
                 )
-                clampWithCosineFade(normalized, maxSamplesRemaining)
-            } else {
-                normalized
             }
+            val finalPcm = normalized
 
             val actualEndSample = startSample + finalPcm.size.toLong()
             val actualEndUs = (actualEndSample * 1_000_000L) / TIMELINE_SAMPLE_RATE.toLong()
