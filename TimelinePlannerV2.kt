@@ -1,5 +1,7 @@
 package com.recapflow.mm
 
+import kotlin.math.roundToInt
+
 /** Pure scheduling layer. No decoding, rendering, trimming, or muxing occurs here. */
 internal object TimelinePlannerV2 {
     const val SAMPLE_RATE = 24_000
@@ -36,17 +38,17 @@ internal object TimelinePlannerV2 {
         val isValid: Boolean get() = failures.isEmpty()
     }
 
-    fun plan(mode: AppMode, inputs: List<Input>, videoDurationMs: Long): Result {
+    fun plan(mode: AppMode, inputs: List<Input>, videoDurationMs: Long, requestedSpeed: Double): Result {
         val ordered = inputs.filter { it.audioSamples > 0 }.sortedBy { it.sourceStartMs }
         if (ordered.isEmpty()) return Result(emptyList(), emptyList())
         return if (mode == AppMode.RECAP || mode == AppMode.TRANSLATE_RECAP) {
-            planNarration(ordered, videoDurationMs)
+            planNarration(ordered, videoDurationMs, requestedSpeed.coerceIn(0.80, 1.50))
         } else {
-            planDubbing(ordered, videoDurationMs)
+            planDubbing(ordered, videoDurationMs, requestedSpeed.coerceIn(0.80, 1.50))
         }
     }
 
-    private fun planNarration(inputs: List<Input>, videoDurationMs: Long): Result {
+    private fun planNarration(inputs: List<Input>, videoDurationMs: Long, requestedSpeed: Double): Result {
         val placements = ArrayList<Placement>(inputs.size)
         val failures = ArrayList<Failure>()
         val videoSamples = msToSamples(videoDurationMs)
@@ -56,19 +58,21 @@ internal object TimelinePlannerV2 {
             val hint = msToSamples(item.sourceStartMs.coerceAtLeast(0L))
             val start = maxOf(cursor, hint)
             val available = (videoSamples - start).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            if (item.audioSamples > available) {
-                failures += Failure(item.segmentIndex, item.audioSamples, available, 1.0, item.role,
+            val requestedSamples = (item.audioSamples.toDouble() / requestedSpeed).roundToInt().coerceAtLeast(1)
+            if (requestedSamples > available) {
+                failures += Failure(item.segmentIndex, item.audioSamples, available,
+                    item.audioSamples.toDouble() / available.coerceAtLeast(1).toDouble(), item.role,
                     "Complete narration would extend beyond the video end; speech is not truncated")
                 continue
             }
-            placements += Placement(item.segmentIndex, start, item.audioSamples, item.audioSamples, 1.0, false)
-            cursor = start + item.audioSamples
+            placements += Placement(item.segmentIndex, start, requestedSamples, item.audioSamples, requestedSpeed, false)
+            cursor = start + requestedSamples
             if (i < inputs.lastIndex) cursor += msToSamples(NARRATION_PAUSE_MS)
         }
         return Result(placements, failures)
     }
 
-    private fun planDubbing(inputs: List<Input>, videoDurationMs: Long): Result {
+    private fun planDubbing(inputs: List<Input>, videoDurationMs: Long, requestedSpeed: Double): Result {
         val placements = ArrayList<Placement>(inputs.size)
         val failures = ArrayList<Failure>()
         var previousEndSample = -1L
@@ -90,14 +94,15 @@ internal object TimelinePlannerV2 {
             val shiftMs = (startMs - sourceStartMs).coerceAtLeast(0L)
             val availableSamples = msToSamples((safeEndMs - startMs).coerceAtLeast(0L))
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            val outputSamples = minOf(item.audioSamples, availableSamples)
+            val requestedSamples = (item.audioSamples.toDouble() / requestedSpeed).roundToInt().coerceAtLeast(1)
+            val outputSamples = minOf(requestedSamples, availableSamples)
             val requiredSpeed = if (outputSamples > 0) item.audioSamples.toDouble() / outputSamples.toDouble() else Double.POSITIVE_INFINITY
             val reason = when {
                 isNarrator && shiftMs > MAX_NARRATOR_SHIFT_MS -> "Narrator would shift ${shiftMs}ms beyond the ${MAX_NARRATOR_SHIFT_MS}ms limit"
                 !isNarrator && previousEndSample >= 0L && startSample < previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS) ->
                     "Previous clip cannot finish before this locked dialogue anchor with the ${SEQUENTIAL_GUARD_MS}ms guard"
                 availableSamples <= 0 -> "No source-time window remains after preserving the ${SEQUENTIAL_GUARD_MS}ms guard"
-                requiredSpeed > MAX_WSOLA_SPEED -> "Complete TTS clip exceeds source window at bounded WSOLA speed"
+                requiredSpeed > maxOf(MAX_WSOLA_SPEED, requestedSpeed) -> "Complete TTS clip exceeds source window at bounded WSOLA speed"
                 else -> null
             }
             if (reason != null) {
