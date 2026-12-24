@@ -32,7 +32,7 @@ replace_once(vm,
     /** Starts once at the first processing stage and continues through Script, TTS and Export. */
     private fun startWorkflowTimer() {
         val current = _uiState.value
-        if (current.workflowRunning) return
+        if (current.workflowRunning && workflowTimerJob?.isActive == true) return
         val now = System.currentTimeMillis()
         val startAt = if (current.workflowStartedAtMs > 0L) current.workflowStartedAtMs else now
         prefs.edit().putLong("workflow_started_at_ms", startAt).apply()
