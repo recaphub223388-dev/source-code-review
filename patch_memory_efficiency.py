@@ -85,4 +85,33 @@ for rel, old, new in [
             path.write_text(s.replace(old, new, 1), encoding="utf-8")
             print("Cleaned stale engine comment:", rel)
 
+# Preserve tiny encoder-delay metadata separately so the PCM arrays can be released.
+engine_text = engine.read_text(encoding="utf-8")
+old_map = """        val decodedMap = HashMap<Int, CodecDelayReader.DecodedAudio>(nonEmpty.size)
+"""
+new_map = """        val decodedMap = HashMap<Int, CodecDelayReader.DecodedAudio>(nonEmpty.size)
+        val decodedDelaySourceByIndex = HashMap<Int, String>(nonEmpty.size)
+"""
+if old_map in engine_text and new_map not in engine_text:
+    engine_text = engine_text.replace(old_map, new_map, 1)
+old_store = """            decodedMap[seg.index] = decoded
+"""
+new_store = """            decodedMap[seg.index] = decoded
+            decodedDelaySourceByIndex[seg.index] = decoded.delayInfo.source
+"""
+if old_store in engine_text and new_store not in engine_text:
+    engine_text = engine_text.replace(old_store, new_store, 1)
+old_meta = "decoded.delayInfo.source"
+new_meta = 'decodedDelaySourceByIndex[seg.index] ?: "unavailable"'
+engine_text = engine_text.replace(old_meta, new_meta)
+# The decode loop still needs its local decoded value; restore its metadata assignment.
+engine_text = engine_text.replace(
+    'decodedDelaySourceByIndex[seg.index] = decodedDelaySourceByIndex[seg.index] ?: "unavailable"',
+    'decodedDelaySourceByIndex[seg.index] = decoded.delayInfo.source'
+)
+engine.write_text(engine_text, encoding="utf-8")
+if "decoded.delayInfo.source" in engine_text and "decodedMap[seg.index] = decoded" not in engine_text:
+    raise SystemExit("Unexpected metadata cleanup state")
+print("Preserved encoder-delay source metadata without retaining decoded PCM arrays.")
+
 print("Recap Flow MM long-form PCM memory patch completed.")
