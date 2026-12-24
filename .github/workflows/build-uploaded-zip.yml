@@ -6,11 +6,13 @@ on:
     paths:
       - 'recapflow-mm-native-android.zip'
       - '.github/workflows/build-uploaded-zip.yml'
+      - 'SyncTimelineEngine.kt'
   pull_request:
     branches: [ main ]
     paths:
       - 'recapflow-mm-native-android.zip'
       - '.github/workflows/build-uploaded-zip.yml'
+      - 'SyncTimelineEngine.kt'
   workflow_dispatch:
 
 permissions:
