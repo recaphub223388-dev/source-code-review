@@ -30,6 +30,15 @@ jobs:
           test -f project/app/build.gradle.kts
           test -f project/app/src/main/AndroidManifest.xml
           find project/app/src/main/java -type f -name '*.kt' -print
+      - name: Diagnose Myanmar font resources
+        working-directory: project
+        run: |
+          echo "=== app/src/main/res ==="
+          find app/src/main/res -maxdepth 2 -type f | sort || true
+          echo "=== app/src/main/res/font ==="
+          if [ -d app/src/main/res/font ]; then find app/src/main/res/font -maxdepth 1 -type f -printf '%f\\n' | sort; else echo "FONT_RESOURCE_DIRECTORY_MISSING"; fi
+          echo "=== Referenced font resources ==="
+          grep -RInE 'R\\.font\\.|fontResId' app/src/main/java || true
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
