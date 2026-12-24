@@ -493,22 +493,24 @@ object SyncTimelineEngine {
             val rawDurUsAtBase = ((pcm.size.toDouble() / effSpeed) * 1_000_000.0 / TIMELINE_SAMPLE_RATE).toLong()
             val ratioToSlot = rawDurUsAtBase.toDouble() / availableSlotUs.toDouble()
 
-            // Dual-stage duration control:
-            // - Short (<0.88x): NEVER slow down; pad with intentional silence.
-            // - Within 0.88x..1.08x: keep natural speed untouched.
-            // - Overlong (>1.08x): gentle WSOLA stretch capped at MAX_WSOLA_SPEED (1.18f).
-            if (ratioToSlot > 1.08) {
+            // Fit any genuine slot overflow, including small 1.00x..1.08x overruns.
+            // The previous 1.08x / 3% thresholds left small overflows untouched, which
+            // could push the next locked dialogue anchor into its 60 ms sequential guard.
+            // Keep the same hard MAX_WSOLA_SPEED cap; anything beyond it still fails closed.
+            val requiresSlotFit = ratioToSlot > 1.0
+            if (requiresSlotFit) {
                 val neededSpeed = (pcm.size.toDouble() * 1_000_000.0 / TIMELINE_SAMPLE_RATE) / availableSlotUs.toDouble()
                 effSpeed = neededSpeed.toFloat().coerceIn(clampedBaseSpeed, MAX_WSOLA_SPEED)
                 val wsolaTag = if (neededSpeed <= MAX_WSOLA_SPEED) {
-                    "wsola_${String.format("%.2f", effSpeed)}x"
+                    "wsola_${String.format("%.3f", effSpeed)}x"
                 } else {
                     "wsola_capped_${String.format("%.2f", MAX_WSOLA_SPEED)}x"
                 }
                 overflowMode = if (overflowMode == "none") wsolaTag else "$overflowMode+$wsolaTag"
             }
 
-            val stretched = if (kotlin.math.abs(effSpeed - 1.0f) > 0.03f) {
+            // Apply WSOLA even for a small correction when needed to fit the verified slot.
+            val stretched = if (kotlin.math.abs(effSpeed - 1.0f) > 0.03f || requiresSlotFit) {
                 timeStretchWsolaExact(pcm, effSpeed)
             } else {
                 pcm
