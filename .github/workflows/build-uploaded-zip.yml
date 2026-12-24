@@ -12,6 +12,7 @@ on:
       - 'patch_next_version_features.py'
       - 'patch_full_workflow_timer.py'
       - 'patch_background_execution.py'
+      - 'patch_thermal_background_safety.py'
   pull_request:
     branches: [ main ]
     paths:
@@ -61,6 +62,7 @@ jobs:
           python3 patch_next_version_features.py
           python3 patch_full_workflow_timer.py
           python3 patch_background_execution.py
+          python3 patch_thermal_background_safety.py
           echo "Patched engine: $engine"
           grep -n "TimelinePlannerV2" "$engine"
           grep -n "object TimelinePlannerV2" "$(dirname "$engine")/TimelinePlannerV2.kt"
