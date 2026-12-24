@@ -56,3 +56,5 @@ jobs:
           path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+# Trigger build validation for the newly uploaded source archive.
