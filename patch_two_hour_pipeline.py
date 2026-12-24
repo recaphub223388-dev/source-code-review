@@ -25,7 +25,7 @@ replace_once(
     "send up to 12 chronological visual samples to Gemini",
 )
 
-api_insert = '''    /**
+api_insert = r'''    /**
      * Builds a compact visual story map from evenly sampled frames across the complete source video.
      * This is contextual grounding only; source speech timing still comes from the automatic audio pass.
      */
@@ -71,7 +71,7 @@ vm_old = '''                    val keyframes = if (scriptUri != null &&
                     } else emptyList()
                     val generated = ApiClient.generateBurmeseScript(
 '''
-vm_new = '''                    val keyframes = if (scriptUri != null) {
+vm_new = r'''                    val keyframes = if (scriptUri != null) {
                         _uiState.update { it.copy(statusLog = "Video တစ်ပုဒ်လုံးကို AI နားလည်နိုင်ဖို့ frame နမူနာယူနေပါတယ်...") }
                         extractSampledKeyframesBase64(appCtx, scriptUri)
                     } else emptyList()
