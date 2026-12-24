@@ -2,12 +2,13 @@ name: Build Uploaded RecapFlow MM ZIP
 
 on:
   push:
-    branches: [ main, fix/export-small-overflow-wsola, rebuild/export-engine-v2 ]
+    branches: [ main, fix/export-small-overflow-wsola, rebuild/export-engine-v2, rebuild/two-hour-video-first ]
     paths:
       - 'recapflow-mm-native-android.zip'
       - '.github/workflows/build-uploaded-zip.yml'
       - 'SyncTimelineEngine.kt'
       - 'TimelinePlannerV2.kt'
+      - 'patch_two_hour_pipeline.py'
   pull_request:
     branches: [ main ]
     paths:
@@ -53,6 +54,7 @@ jobs:
           test -n "$engine"
           cp SyncTimelineEngine.kt "$engine"
           cp TimelinePlannerV2.kt "$(dirname "$engine")/TimelinePlannerV2.kt"
+          python3 patch_two_hour_pipeline.py project
           echo "Patched engine: $engine"
           grep -n "TimelinePlannerV2" "$engine"
           grep -n "object TimelinePlannerV2" "$(dirname "$engine")/TimelinePlannerV2.kt"
