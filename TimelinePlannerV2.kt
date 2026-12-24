@@ -1,0 +1,106 @@
+package com.recapflow.mm
+
+/** Pure scheduling layer. No decoding, rendering, trimming, or muxing occurs here. */
+internal object TimelinePlannerV2 {
+    const val SAMPLE_RATE = 24_000
+    const val SEQUENTIAL_GUARD_MS = 60L
+    const val MAX_WSOLA_SPEED = 1.18
+    private const val NARRATION_PAUSE_MS = 120L
+    private const val MAX_NARRATOR_SHIFT_MS = 450L
+
+    data class Input(
+        val segmentIndex: Int,
+        val sourceStartMs: Long,
+        val sourceEndMs: Long,
+        val audioSamples: Int,
+        val role: SegmentRole,
+        val verifiedQuietEndMs: Long? = null
+    )
+    data class Placement(
+        val segmentIndex: Int,
+        val startSample: Long,
+        val outputSamples: Int,
+        val sourceSamples: Int,
+        val requiredSpeed: Double,
+        val isSourceAnchored: Boolean
+    )
+    data class Failure(
+        val segmentIndex: Int,
+        val sourceSamples: Int,
+        val availableSamples: Int,
+        val requiredSpeed: Double,
+        val role: SegmentRole,
+        val reason: String
+    )
+    data class Result(val placements: List<Placement>, val failures: List<Failure>) {
+        val isValid: Boolean get() = failures.isEmpty()
+    }
+
+    fun plan(mode: AppMode, inputs: List<Input>): Result {
+        val ordered = inputs.filter { it.audioSamples > 0 }.sortedBy { it.sourceStartMs }
+        if (ordered.isEmpty()) return Result(emptyList(), emptyList())
+        return if (mode == AppMode.RECAP || mode == AppMode.TRANSLATE_RECAP) {
+            planNarration(ordered)
+        } else {
+            planDubbing(ordered)
+        }
+    }
+
+    private fun planNarration(inputs: List<Input>): Result {
+        val placements = ArrayList<Placement>(inputs.size)
+        var cursor = 0L
+        for (item in inputs) {
+            val hint = msToSamples(item.sourceStartMs.coerceAtLeast(0L))
+            val start = maxOf(cursor, hint)
+            placements += Placement(item.segmentIndex, start, item.audioSamples, item.audioSamples, 1.0, false)
+            cursor = start + item.audioSamples + msToSamples(NARRATION_PAUSE_MS)
+        }
+        return Result(placements, emptyList())
+    }
+
+    private fun planDubbing(inputs: List<Input>): Result {
+        val placements = ArrayList<Placement>(inputs.size)
+        val failures = ArrayList<Failure>()
+        var previousEndSample = -1L
+        for (i in inputs.indices) {
+            val item = inputs[i]
+            val isNarrator = item.role == SegmentRole.NARRATOR
+            val sourceStartMs = item.sourceStartMs.coerceAtLeast(0L)
+            val nextStartMs = inputs.getOrNull(i + 1)?.sourceStartMs?.coerceAtLeast(0L)
+            val ownEndMs = maxOf(item.sourceEndMs, sourceStartMs + 1L)
+            val quietEndMs = item.verifiedQuietEndMs?.coerceAtLeast(ownEndMs) ?: ownEndMs
+            val safeEndMs = if (nextStartMs == null) quietEndMs else minOf(quietEndMs, nextStartMs - SEQUENTIAL_GUARD_MS)
+            val startSample = if (isNarrator) {
+                val hint = msToSamples(sourceStartMs)
+                if (previousEndSample < 0L) hint else maxOf(hint, previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS))
+            } else {
+                msToSamples(sourceStartMs)
+            }
+            val startMs = samplesToMs(startSample)
+            val shiftMs = (startMs - sourceStartMs).coerceAtLeast(0L)
+            val availableSamples = msToSamples((safeEndMs - startMs).coerceAtLeast(0L))
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val outputSamples = minOf(item.audioSamples, availableSamples)
+            val requiredSpeed = if (outputSamples > 0) item.audioSamples.toDouble() / outputSamples.toDouble() else Double.POSITIVE_INFINITY
+            val reason = when {
+                isNarrator && shiftMs > MAX_NARRATOR_SHIFT_MS -> "Narrator would shift ${shiftMs}ms beyond the ${MAX_NARRATOR_SHIFT_MS}ms limit"
+                !isNarrator && previousEndSample >= 0L && startSample < previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS) ->
+                    "Previous clip cannot finish before this locked dialogue anchor with the ${SEQUENTIAL_GUARD_MS}ms guard"
+                availableSamples <= 0 -> "No source-time window remains after preserving the ${SEQUENTIAL_GUARD_MS}ms guard"
+                requiredSpeed > MAX_WSOLA_SPEED -> "Complete TTS clip exceeds source window at bounded WSOLA speed"
+                else -> null
+            }
+            if (reason != null) {
+                failures += Failure(item.segmentIndex, item.audioSamples, availableSamples, requiredSpeed, item.role, reason)
+                continue
+            }
+            placements += Placement(item.segmentIndex, startSample, outputSamples, item.audioSamples,
+                requiredSpeed, !isNarrator)
+            previousEndSample = startSample + outputSamples
+        }
+        return Result(placements, failures)
+    }
+
+    private fun msToSamples(ms: Long): Long = (ms.coerceAtLeast(0L) * SAMPLE_RATE.toLong()) / 1000L
+    private fun samplesToMs(samples: Long): Long = (samples.coerceAtLeast(0L) * 1000L) / SAMPLE_RATE.toLong()
+}
