@@ -3,8 +3,10 @@ import sys
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("project")
 base = root / "app/src/main/java/com/recapflow/mm"
-api, vm = base / "ApiClient.kt", base / "RecapFlowViewModel.kt"
-engine, planner = base / "SyncTimelineEngine.kt", base / "TimelinePlannerV2.kt"
+api = base / "ApiClient.kt"
+vm = base / "RecapFlowViewModel.kt"
+engine = base / "SyncTimelineEngine.kt"
+planner = base / "TimelinePlannerV2.kt"
 
 def replace_once(path, old, new, label):
     data = path.read_text(encoding="utf-8")
@@ -38,11 +40,11 @@ replace_once(api,
     "provide a soft Burmese character budget in every mode")
 
 replace_once(api,
-'                            append("2A. TIME BUDGET IS MANDATORY: `target_sec` is the measured available speech slot after accounting for the next scene/line boundary. Write a complete natural Burmese line that a normal human voice can finish within this slot at near-normal pace. Aim for about 90% of the slot; do not rely on fast TTS or later auto-fitting. Preserve essential meaning; if impossible, prioritize a complete natural sentence over broken wording.\\n")\n',
-'                            append("2A. TIME BUDGET IS MANDATORY: `target_sec` already includes an 18% safety reserve inside the measured source slot. Write a complete natural Burmese line that a normal human voice can finish within target_sec at near-normal pace. Treat `target_chars` as a soft concision guide, not permission to break words. Remove redundant wording and do not add explanations absent from the source. Preserve all essential meaning; never create fragments.\\n")\n',
+'                            append("2A. TIME BUDGET IS MANDATORY: \`target_sec\` is the measured available speech slot after accounting for the next scene/line boundary. Write a complete natural Burmese line that a normal human voice can finish within this slot at near-normal pace. Aim for about 90% of the slot; do not rely on fast TTS or later auto-fitting. Preserve essential meaning; if impossible, prioritize a complete natural sentence over broken wording.\\n")\n',
+'                            append("2A. TIME BUDGET IS MANDATORY: \`target_sec\` already includes an 18% safety reserve inside the measured source slot. Write a complete natural Burmese line that a normal human voice can finish within target_sec at near-normal pace. Treat \`target_chars\` as a soft concision guide, not permission to break words. Remove redundant wording and do not add explanations absent from the source. Preserve all essential meaning; never create fragments.\\n")\n',
     "enforce first-pass time budget with headroom")
 
-const oldScan = `                        val reqs = mutableListOf<ApiClient.OverflowTightenRequest>()
+old_scan = '''                        val reqs = mutableListOf<ApiClient.OverflowTightenRequest>()
                         for (i in updated.indices) {
                             val seg = updated[i]
                             val path = seg.audioPath ?: continue
@@ -73,8 +75,8 @@ const oldScan = `                        val reqs = mutableListOf<ApiClient.Over
                                 )
                             }
                         }
-`;
-const newScan = `                        val reqs = mutableListOf<ApiClient.OverflowTightenRequest>()
+'''
+new_scan = '''                        val reqs = mutableListOf<ApiClient.OverflowTightenRequest>()
                         val measured = mutableListOf<Triple<Int, Long, Long>>() // list index, available ms, measured TTS ms
                         for (i in updated.indices) {
                             val seg = updated[i]
@@ -118,8 +120,8 @@ const newScan = `                        val reqs = mutableListOf<ApiClient.Over
                                 )
                             )
                         }
-`;
-replace_once(vm, oldScan, newScan,
+'''
+replace_once(vm, old_scan, new_scan,
     "detect cumulative drift and cap repair batch to 12 extra lines")
 
 replace_once(api,
@@ -128,8 +130,8 @@ replace_once(api,
     "tighten rewritten speech to 90 percent of its slot to repay accumulated drift")
 
 replace_once(api,
-'            append("Rewrite ONLY these lines into tighter, crisp, everyday spoken Burmese so natural 1.0x–1.16x speech finishes within `target_max_tts_ms`.\\n")\n',
-'            append("Rewrite ONLY these lines into tighter, crisp, everyday spoken Burmese so natural near-1.0x speech finishes within `target_max_tts_ms` (90% of the source slot). This headroom is required to repay cumulative timing drift across scenes.\\n")\n',
+'            append("Rewrite ONLY these lines into tighter, crisp, everyday spoken Burmese so natural 1.0x–1.16x speech finishes within \`target_max_tts_ms\`.\\n")\n',
+'            append("Rewrite ONLY these lines into tighter, crisp, everyday spoken Burmese so natural near-1.0x speech finishes within \`target_max_tts_ms\` (90% of the source slot). This headroom is required to repay cumulative timing drift across scenes.\\n")\n',
     "tell overflow repair to repay accumulated timing drift")
 
 replace_once(engine,
