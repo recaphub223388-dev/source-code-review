@@ -493,25 +493,45 @@ object SyncTimelineEngine {
             val rawDurUsAtBase = ((pcm.size.toDouble() / effSpeed) * 1_000_000.0 / TIMELINE_SAMPLE_RATE).toLong()
             val ratioToSlot = rawDurUsAtBase.toDouble() / availableSlotUs.toDouble()
 
-            // Fit any genuine slot overflow, including small 1.00x..1.08x overruns.
-            // The previous 1.08x / 3% thresholds left small overflows untouched, which
-            // could push the next locked dialogue anchor into its 60 ms sequential guard.
-            // Keep the same hard MAX_WSOLA_SPEED cap; anything beyond it still fails closed.
-            val requiresSlotFit = ratioToSlot > 1.0
+            // Calculate the hard slot budget in timeline samples (floor, never round up).
+            // Duration checks and WSOLA output must use the SAME integer sample boundary.
+            val slotSamples = ((availableSlotUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L)
+                .toInt().coerceAtLeast(1)
+            val baseSpeedSamples = (pcm.size.toDouble() / clampedBaseSpeed.toDouble())
+                .roundToInt().coerceAtLeast(1)
+            val targetOutputSamples = min(baseSpeedSamples, slotSamples)
+            val requiresSlotFit = pcm.size > targetOutputSamples
+            val requiredSyncSpeed = pcm.size.toDouble() / targetOutputSamples.toDouble()
+
             if (requiresSlotFit) {
-                val neededSpeed = (pcm.size.toDouble() * 1_000_000.0 / TIMELINE_SAMPLE_RATE) / availableSlotUs.toDouble()
-                effSpeed = neededSpeed.toFloat().coerceIn(clampedBaseSpeed, MAX_WSOLA_SPEED)
-                val wsolaTag = if (neededSpeed <= MAX_WSOLA_SPEED) {
-                    "wsola_${String.format("%.3f", effSpeed)}x"
+                val wsolaTag = if (requiredSyncSpeed <= MAX_WSOLA_SPEED.toDouble()) {
+                    "wsola_exact_${String.format("%.3f", requiredSyncSpeed)}x"
                 } else {
                     "wsola_capped_${String.format("%.2f", MAX_WSOLA_SPEED)}x"
                 }
                 overflowMode = if (overflowMode == "none") wsolaTag else "$overflowMode+$wsolaTag"
+                // Preserve the user's requested base speed unless more compression is
+                // required to fit the verified slot. Never exceed the sync safety cap.
+                effSpeed = max(clampedBaseSpeed, requiredSyncSpeed.toFloat())
+                    .coerceAtMost(max(clampedBaseSpeed, MAX_WSOLA_SPEED))
             }
 
-            // Apply WSOLA even for a small correction when needed to fit the verified slot.
-            val stretched = if (kotlin.math.abs(effSpeed - 1.0f) > 0.03f || requiresSlotFit) {
-                timeStretchWsolaExact(pcm, effSpeed)
+            // Generate an EXACT sample count. A speed-derived rounded duration can land
+            // on the wrong side of a millisecond/slot boundary and trigger a false block.
+            val requestedOutputSamples = if (requiresSlotFit) {
+                slotSamples
+            } else {
+                baseSpeedSamples
+            }
+            val stretched = if (requestedOutputSamples != pcm.size) {
+                val requestedSpeed = pcm.size.toDouble() / requestedOutputSamples.toDouble()
+                if (requiresSlotFit && requestedSpeed > MAX_WSOLA_SPEED.toDouble()) {
+                    // Leave the full clip intact; the existing fail-closed overflow gate
+                    // below will report the real unresolvable overrun.
+                    timeStretchWsolaExact(pcm, MAX_WSOLA_SPEED)
+                } else {
+                    timeStretchWsolaToLength(pcm, requestedOutputSamples)
+                }
             } else {
                 pcm
             }
@@ -898,7 +918,19 @@ object SyncTimelineEngine {
     private fun timeStretchWsolaExact(src: ShortArray, speed: Float): ShortArray {
         if (src.isEmpty() || speed <= 0f) return src
         val outLen = (src.size.toDouble() / speed.toDouble()).roundToInt().coerceAtLeast(1)
+        return timeStretchWsolaToLength(src, outLen)
+    }
+
+    /**
+     * WSOLA with a caller-specified exact output sample count. This avoids duration
+     * rounding across millisecond slot boundaries during dialogue synchronization.
+     */
+    private fun timeStretchWsolaToLength(src: ShortArray, requestedOutLen: Int): ShortArray {
+        if (src.isEmpty()) return src
+        val outLen = requestedOutLen.coerceAtLeast(1)
+        if (outLen == src.size) return src
         if (src.size < 960) return AudioResampler.resampleMono(src, src.size, outLen)
+        val speed = src.size.toDouble() / outLen.toDouble()
 
         val win = 600 // 25 ms @ 24 kHz
         val synHop = win / 2
