@@ -340,6 +340,52 @@ object SyncTimelineEngine {
         val silenceMap = sourceScan.silenceMap
         val bgPcmFile = sourceScan.bgPcmFile
 
+        // Decode and trim once, then create a deterministic plan before rendering.
+        // The plan reserves the 60 ms dialogue guard in the actual output sample budget.
+        val trimmedPcmByIndex = HashMap<Int, ShortArray>(nonEmpty.size)
+        val plannerInputs = nonEmpty.mapIndexed { index, segment ->
+            val decoded = decodedMap[segment.index]!!
+            val trimmed = trimSilenceAdaptive(decoded.samples).let { if (it.isEmpty()) decoded.samples else it }
+            trimmedPcmByIndex[segment.index] = trimmed
+            val rawStartMs = segment.startMs.coerceAtLeast(0L)
+            val adjustedStartMs = if (
+                index == 0 && detectedFirstOnsetUs != null &&
+                detectedFirstOnsetUs > rawStartMs * 1000L + MIN_SEQUENTIAL_GAP_US &&
+                detectedFirstOnsetUs < maxOf(segment.endMs, segment.startMs + 200L) * 1000L
+            ) detectedFirstOnsetUs / 1000L else rawStartMs
+            val endMs = maxOf(segment.endMs, segment.startMs + 200L)
+            val nextStartUs = nonEmpty.getOrNull(index + 1)?.startMs?.coerceAtLeast(0L)?.times(1000L) ?: videoDurationUs
+            val quietLimitUs = nextStartUs - MIN_SEQUENTIAL_GAP_US
+            val quietEndUs = silenceMap?.findVerifiedQuietEndUs(endMs * 1000L, quietLimitUs) ?: endMs * 1000L
+            TimelinePlannerV2.Input(
+                segmentIndex = segment.index,
+                sourceStartMs = adjustedStartMs,
+                sourceEndMs = endMs,
+                audioSamples = trimmed.size,
+                role = segment.role,
+                verifiedQuietEndMs = if (quietEndUs > endMs * 1000L) quietEndUs / 1000L else null
+            )
+        }
+        val timelinePlan = TimelinePlannerV2.plan(mode, plannerInputs)
+        if (!timelinePlan.isValid) {
+            throw SyncOverflowException(timelinePlan.failures.map { failure ->
+                val sourceMs = failure.sourceSamples.toLong() * 1000L / TIMELINE_SAMPLE_RATE
+                val availableMs = failure.availableSamples.toLong() * 1000L / TIMELINE_SAMPLE_RATE
+                val overflowMs = (sourceMs - availableMs).coerceAtLeast(0L)
+                OverflowItem(
+                    segmentIndex = failure.segmentIndex,
+                    availableSlotMs = availableMs,
+                    generatedDurationMs = sourceMs,
+                    overflowMs = overflowMs,
+                    diagnosticTag = if (failure.reason.contains("locked dialogue anchor")) "DIALOGUE_OVERLAP_BLOCKED" else "GENUINE_OVERFLOW",
+                    diagnosticNote = failure.reason,
+                    role = failure.role,
+                    trimNeededMs = overflowMs.coerceAtLeast(1L)
+                )
+            })
+        }
+        val plannedByIndex = timelinePlan.placements.associateBy { it.segmentIndex }
+
         val prepared = mutableListOf<PreparedClip>()
         val overflowItems = mutableListOf<OverflowItem>()
         val minGapSamples = (MIN_SEQUENTIAL_GAP_US * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L
@@ -376,9 +422,10 @@ object SyncTimelineEngine {
             }
             val slotUs = targetEndUs - targetStartUs
 
-            // Adaptive noise-floor silence trim (preserves soft Burmese consonants)
-            var pcm = trimSilenceAdaptive(decoded.samples)
-            if (pcm.isEmpty()) pcm = decoded.samples
+            // Reuse the exact PCM measured by TimelinePlannerV2.
+            val pcm = trimmedPcmByIndex[seg.index] ?: decoded.samples
+            val plannedPlacement = plannedByIndex[seg.index]
+                ?: throw SyncBuildException("Timeline plan missing segment " + seg.index, listOf(seg.index))
 
             // Apply user base playback speed if meaningfully != 1.0x
             var effSpeed = clampedBaseSpeed
@@ -422,13 +469,9 @@ object SyncTimelineEngine {
             } else {
                 lastSeqEndUs + MIN_SEQUENTIAL_GAP_US
             }
-            val startUs = if (isContinuousNarration && !genuineOverlapWithPrev) {
-                max(targetStartUs, earliestSafeStartUs)
-            } else {
-                targetStartUs
-            }
-            val startSample = (startUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L
-            val actualStartUs = (startSample * 1_000_000L) / TIMELINE_SAMPLE_RATE.toLong()
+            val startSample = plannedPlacement.startSample
+            val startUs = (startSample * 1_000_000L) / TIMELINE_SAMPLE_RATE.toLong()
+            val actualStartUs = startUs
             val startDevMs = ((actualStartUs - targetStartUs) / 1000L).coerceAtLeast(0L)
             var overflowMode = if (startDevMs > 0L) "narrator_shift_${startDevMs}ms" else "none"
 
@@ -488,18 +531,10 @@ object SyncTimelineEngine {
                 else ->
                     min(videoDurationUs, max(targetEndUs + SILENCE_GUARD_TAIL_US, verifiedQuietEndUs))
             }
-            val availableSlotUs = (sceneBoundaryEndUs - actualStartUs).coerceAtLeast(200_000L)
-
-            val rawDurUsAtBase = ((pcm.size.toDouble() / effSpeed) * 1_000_000.0 / TIMELINE_SAMPLE_RATE).toLong()
-            val ratioToSlot = rawDurUsAtBase.toDouble() / availableSlotUs.toDouble()
-
-            // Calculate the hard slot budget in timeline samples (floor, never round up).
-            // Duration checks and WSOLA output must use the SAME integer sample boundary.
-            val slotSamples = ((availableSlotUs * TIMELINE_SAMPLE_RATE.toLong()) / 1_000_000L)
-                .toInt().coerceAtLeast(1)
-            val baseSpeedSamples = (pcm.size.toDouble() / clampedBaseSpeed.toDouble())
-                .roundToInt().coerceAtLeast(1)
-            val targetOutputSamples = min(baseSpeedSamples, slotSamples)
+            // The planner's integer sample budget is authoritative. It includes the
+            // dialogue guard and only extends into verified source quiet.
+            val targetOutputSamples = plannedPlacement.outputSamples.coerceAtLeast(1)
+            val availableSlotUs = targetOutputSamples.toLong() * 1_000_000L / TIMELINE_SAMPLE_RATE.toLong()
             val requiresSlotFit = pcm.size > targetOutputSamples
             val requiredSyncSpeed = pcm.size.toDouble() / targetOutputSamples.toDouble()
 
@@ -518,22 +553,17 @@ object SyncTimelineEngine {
 
             // Generate an EXACT sample count. A speed-derived rounded duration can land
             // on the wrong side of a millisecond/slot boundary and trigger a false block.
-            val requestedOutputSamples = if (requiresSlotFit) {
-                slotSamples
-            } else {
-                baseSpeedSamples
-            }
+            val requestedOutputSamples = plannedPlacement.outputSamples
             val stretched = if (requestedOutputSamples != pcm.size) {
-                val requestedSpeed = pcm.size.toDouble() / requestedOutputSamples.toDouble()
-                if (requiresSlotFit && requestedSpeed > MAX_WSOLA_SPEED.toDouble()) {
-                    // Leave the full clip intact; the existing fail-closed overflow gate
-                    // below will report the real unresolvable overrun.
-                    timeStretchWsolaExact(pcm, MAX_WSOLA_SPEED)
-                } else {
-                    timeStretchWsolaToLength(pcm, requestedOutputSamples)
-                }
+                timeStretchWsolaToLength(pcm, requestedOutputSamples)
             } else {
                 pcm
+            }
+            if (stretched.size != requestedOutputSamples) {
+                throw SyncBuildException(
+                    "Timeline renderer length mismatch for Scene " + (seg.index + 1) + ": source=" + pcm.size + ", planned=" + requestedOutputSamples + ", actual=" + stretched.size,
+                    listOf(seg.index)
+                )
             }
 
             // Conservative per-segment RMS loudness matching (no pumping, clipping, or voice color change)
@@ -573,7 +603,7 @@ object SyncTimelineEngine {
                 }
             }
 
-            val narratorStartViolation = isContinuousNarration && startDevMs > MAX_NARRATOR_START_SHIFT_MS
+            val narratorStartViolation = isContinuousNarration && mode != AppMode.RECAP && mode != AppMode.TRANSLATE_RECAP && startDevMs > MAX_NARRATOR_START_SHIFT_MS
             val dialogueOverflowViolation = !isContinuousNarration && !genuineOverlapWithNext && generatedDurUs > availableSlotUs
             val dialogueSequentialOverlapViolation = !genuineOverlapWithPrev && i > 0 && actualStartUs < earliestSafeStartUs
 
