@@ -55,6 +55,7 @@ jobs:
           cp SyncTimelineEngine.kt "$engine"
           cp TimelinePlannerV2.kt "$(dirname "$engine")/TimelinePlannerV2.kt"
           python3 patch_two_hour_pipeline.py project
+          python3 patch_next_version_features.py
           echo "Patched engine: $engine"
           grep -n "TimelinePlannerV2" "$engine"
           grep -n "object TimelinePlannerV2" "$(dirname "$engine")/TimelinePlannerV2.kt"
