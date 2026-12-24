@@ -37,6 +37,25 @@ replace_once(
     "stop retaining decoded map lookups during clip preparation"
 )
 
+# Explicitly remove the now-invalid decodedMap lookup inside the preparation loop.
+# This uses a contextual guard because the replacement line also exists elsewhere.
+engine_text = engine.read_text(encoding="utf-8")
+old_loop_lookup = """        for (i in nonEmpty.indices) {
+            val seg = nonEmpty[i]
+            val decoded = decodedMap[seg.index]!!
+"""
+new_loop_lookup = """        for (i in nonEmpty.indices) {
+            val seg = nonEmpty[i]
+"""
+if old_loop_lookup in engine_text:
+    engine_text = engine_text.replace(old_loop_lookup, new_loop_lookup, 1)
+    engine.write_text(engine_text, encoding="utf-8")
+    print("Applied: remove cleared-map lookup from clip preparation loop")
+elif new_loop_lookup in engine_text and "for (i in nonEmpty.indices) {\n            val seg = nonEmpty[i]\n            val decoded = decodedMap[seg.index]!!" not in engine_text:
+    print("Already applied: remove cleared-map lookup from clip preparation loop")
+else:
+    raise SystemExit("Patch precondition failed: clip preparation loop context changed")
+
 replace_once(
     engine,
     """            val pcm = trimmedPcmByIndex[seg.index] ?: decoded.samples
