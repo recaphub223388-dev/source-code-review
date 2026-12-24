@@ -243,3 +243,24 @@ ui_new = r'''            Row(horizontalArrangement = Arrangement.spacedBy(6.dp))
             }
 '''
 replace_once(root / "app/src/main/java/com/recapflow/mm/MainActivity.kt", ui_old, ui_new, "replace two-step Whisper/Script buttons with one-tap AI Script")
+
+
+# Long-video speed and continuity improvements.
+replace_once(
+    vm_path,
+    "import kotlinx.coroutines.Dispatchers\n",
+    "import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.awaitAll\nimport kotlinx.coroutines.coroutineScope\nimport kotlinx.coroutines.sync.Semaphore\nimport kotlinx.coroutines.sync.withPermit\n",
+    "add bounded coroutine support for parallel Whisper chunks",
+)
+replace_once(
+    vm_path,
+    "                    val raw = mutableListOf<SubtitleSegment>()\n                    for (c in chunks) raw += ApiClient.transcribeGroqWhisper(c.file, state.keys.groqKey, c.startMs)\n                    baseSegments = raw.mapIndexed { idx, s -> s.copy(index = idx) }\n",
+    "                    val transcribedChunks = coroutineScope {\n                        val gate = Semaphore(3)\n                        chunks.map { c ->\n                            async(Dispatchers.IO) {\n                                gate.withPermit { ApiClient.transcribeGroqWhisper(c.file, state.keys.groqKey, c.startMs) }\n                            }\n                        }.awaitAll()\n                    }\n                    baseSegments = transcribedChunks.flatten().mapIndexed { idx, s -> s.copy(index = idx) }\n",
+    "transcribe long-video WAV chunks with bounded parallelism",
+)
+replace_once(
+    api_path,
+    "        val transcript = segments.take(220).joinToString(\"\\n\") { \"\${it.index}: \${it.originalText}\" }.take(12_000)\n",
+    "        val transcriptSampleIndices = if (segments.size <= 360) segments.indices.toList() else {\n            (0 until 360).map { sample -> (sample.toLong() * (segments.size - 1).toLong() / 359L).toInt() }.distinct()\n        }\n        val transcript = transcriptSampleIndices.joinToString(\"\\n\") { idx ->\n            val seg = segments[idx]\n            \"\${seg.index} [\${seg.startMs / 1000L}s]: \${seg.originalText}\"\n        }.take(18_000)\n",
+    "sample character evidence across the full two-hour transcript",
+)
