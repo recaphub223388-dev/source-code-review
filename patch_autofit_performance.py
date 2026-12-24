@@ -61,10 +61,14 @@ new_prompt = '''                            append("2. Return one JSON object fo
 replace_once(api, old_prompt, new_prompt, "make the first Burmese script pass obey the real speech budget")
 
 replace_once(vm,
-    """                // Targeted Pass 2 script fitting (max 2 rounds) ONLY for segments overflowing at MAX_WSOLA_SPEED = 1.18f.\\n""",
-    """                // Targeted script fitting: at most 2 repair rounds for genuine overflow only.\\n""",
+    """                // Targeted Pass 2 script fitting (max 2 rounds) ONLY for segments overflowing at MAX_WSOLA_SPEED = 1.18f.
+""",
+    """                // Targeted script fitting: at most 2 repair rounds for genuine overflow only.
+""",
     "update auto-fit policy comment")
-replace_once(vm, """                    for (round in 1..3) {\\n""", """                    for (round in 1..2) {\\n""", "cap auto-fit at two rounds")
+replace_once(vm, """                    for (round in 1..3) {
+""", """                    for (round in 1..2) {
+""", "cap auto-fit at two rounds")
 replace_once(vm, '"Auto-fitting ${reqs.size} overflowing line(s) (round $round/3)..."', '"Auto-fitting ${reqs.size} overflowing line(s) (round $round/2)..."', "show the correct auto-fit round count")
 
 print("Recap Flow MM auto-fit performance patch completed.")
