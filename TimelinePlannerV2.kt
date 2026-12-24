@@ -77,11 +77,17 @@ internal object TimelinePlannerV2 {
         val placements = ArrayList<Placement>(inputs.size)
         val failures = ArrayList<Failure>()
         val videoSamples = msToSamples(videoDurationMs)
-        var previousEndSample = -1L
+        // Dubbing has two independent speech roles. A narrator clip must not push
+        // a character-dialogue anchor, and dialogue must not accumulate narrator drift.
+        // Cross-role clips may occupy the same source time window; the renderer mixes
+        // their prepared PCM on the shared timeline. Each role remains sequential itself.
+        var previousNarratorEndSample = -1L
+        var previousDialogueEndSample = -1L
 
         for (i in inputs.indices) {
             val item = inputs[i]
             val isNarrator = item.role == SegmentRole.NARRATOR
+            val previousRoleEndSample = if (isNarrator) previousNarratorEndSample else previousDialogueEndSample
             val sourceStartMs = item.sourceStartMs.coerceAtLeast(0L)
             val nextStartMs = inputs.getOrNull(i + 1)?.sourceStartMs?.coerceAtLeast(0L)
             val ownEndMs = maxOf(item.sourceEndMs, sourceStartMs + 1L)
@@ -108,8 +114,8 @@ internal object TimelinePlannerV2 {
             }
 
             val sourceAnchorSample = msToSamples(sourceStartMs)
-            val earliestAfterPrevious = if (previousEndSample < 0L) sourceAnchorSample
-                else previousEndSample + msToSamples(SEQUENTIAL_GUARD_MS)
+            val earliestAfterPrevious = if (previousRoleEndSample < 0L) sourceAnchorSample
+                else previousRoleEndSample + msToSamples(SEQUENTIAL_GUARD_MS)
             val startSample = if (isNarrator) {
                 maxOf(sourceAnchorSample, earliestAfterPrevious)
             } else {
@@ -142,7 +148,11 @@ internal object TimelinePlannerV2 {
 
             placements += Placement(item.segmentIndex, startSample, outputSamples, item.audioSamples,
                 requiredSpeed, !isNarrator)
-            previousEndSample = startSample + outputSamples
+            if (isNarrator) {
+                previousNarratorEndSample = startSample + outputSamples
+            } else {
+                previousDialogueEndSample = startSample + outputSamples
+            }
         }
         return Result(placements, failures)
     }
