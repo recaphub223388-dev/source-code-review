@@ -36,6 +36,26 @@ jobs:
           unzip -q recapflow-mm-native-android.zip -d project
           test -f project/app/build.gradle.kts
           test -f project/app/src/main/AndroidManifest.xml
+      - name: Apply reviewed sync fix to extracted Android source
+        run: |
+          set -euo pipefail
+          target="$(find project/app/src/main/java -name SyncTimelineEngine.kt -print -quit)"
+          test -n "$target"
+          cp SyncTimelineEngine.kt "$target"
+          echo "Patched source: $target"
+          grep -n "requiresSlotFit" "$target"
+      - name: Package patched Android source
+        run: |
+          set -euo pipefail
+          cd project
+          zip -qr ../RecapFlow-MM-Patched-Source.zip .
+      - name: Upload patched Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecapFlow-MM-Patched-Source-ZIP
+          path: RecapFlow-MM-Patched-Source.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Download original Myanmar Unicode Fonts
         working-directory: project
         run: |
