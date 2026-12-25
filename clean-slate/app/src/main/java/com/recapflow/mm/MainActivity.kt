@@ -110,6 +110,11 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             }
                             if (job.stage == JobStage.TIMELINE) {
                                 Text("Voice generation complete · " + job.progress + "%",color=Cyan,fontWeight=FontWeight.Bold)
+                                Button(onClick={vm.exportVideo(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Export MP4") }
+                            }
+                            if (job.stage == JobStage.COMPLETE) {
+                                Text("Export complete",color=Cyan,fontWeight=FontWeight.Bold)
+                                Text(job.exportPath ?: "",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
