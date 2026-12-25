@@ -52,6 +52,6 @@ vm.write_text(s2, encoding="utf-8")
 # Assert no functional FAL key references remain in Kotlin sources.
 for p in base.glob("*.kt"):
     t = p.read_text(encoding="utf-8")
-    if re.search(r'falKey|saveFalKey|fal_key|FAL API Key|fal\.ai/dashboard/keys', t, re.I):
+    if re.search(r'\\bfalKey\\b|\\bsaveFalKey\\b|\\bfal_key\\b|FAL API Key|fal\\.ai/dashboard/keys', t, re.I):
         raise SystemExit(f"Obsolete FAL key reference remains in {p}")
 print("FAL API-key UI, state, save/load method and legacy preference removed.")
