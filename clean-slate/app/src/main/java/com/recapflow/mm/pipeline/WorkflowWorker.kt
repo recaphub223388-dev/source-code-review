@@ -58,6 +58,17 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 job=job.copy(progress=35+(done*25/total),message="Script batch "+done+"/"+total,updatedAt=System.currentTimeMillis());store.upsert(job)
             }
             val scriptFile=artifacts.writeScript(id,script)
+            if (job.mode == com.recapflow.mm.core.ProjectMode.SUBTITLE) {
+                checkpoint(JobStage.EXPORT,75,"Myanmar SRT subtitle ဖန်တီးနေပါတယ်")
+                val srt = SubtitleExporter.writeSrt(script, File(applicationContext.filesDir,"projects-v2/"+id+"/Myanmar-Subtitles.srt"))
+                val published = SubtitleExporter.publish(applicationContext,srt,job.title)
+                job=job.copy(stage=JobStage.COMPLETE,progress=100,
+                    message=if(published!=null) "Myanmar SRT အောင်မြင်ပါပြီ · Downloads/Recap Flow MM ထဲသိမ်းပြီးပါပြီ" else "Myanmar SRT အောင်မြင်ပါပြီ · App storage ထဲသိမ်းထားပါတယ်",
+                    scriptPath=scriptFile.absolutePath,exportPath=published?.toString() ?: srt.absolutePath,
+                    updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
+                store.upsert(job)
+                return Result.success()
+            }
             job=job.copy(stage=JobStage.REVIEW,progress=60,message="မြန်မာ Script ရပါပြီ။ စစ်ဆေးပြီး TTS ဆက်လုပ်နိုင်ပါတယ်။",
                 scriptPath=scriptFile.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job); Result.success()
