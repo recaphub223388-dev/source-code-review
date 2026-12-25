@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Base64
 import com.recapflow.mm.pipeline.ProviderException
+import com.recapflow.mm.pipeline.GeneratedClip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
