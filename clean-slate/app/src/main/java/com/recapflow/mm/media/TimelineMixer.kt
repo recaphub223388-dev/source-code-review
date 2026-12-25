@@ -38,7 +38,11 @@ object TimelineMixer {
                     val blockStartMs=frameStart*1000.0/OUTPUT_RATE
                     val blockEndMs=(frameStart+count)*1000.0/OUTPUT_RATE
                     while(nextClip<readers.size && readers[nextClip].startMs<blockEndMs) active.add(readers[nextClip++])
-                    active.removeAll { it.startMs+it.durationMs<=blockStartMs }
+                    active.removeAll { clip ->
+                        val expired=clip.startMs+clip.durationMs<=blockStartMs
+                        if(expired) clip.close()
+                        expired
+                    }
                     active.forEach { clip ->
                         val overlapStart=max(blockStartMs,clip.startMs.toDouble())
                         val overlapEnd=min(blockEndMs,(clip.startMs+clip.durationMs).toDouble())
@@ -116,24 +120,29 @@ object TimelineMixer {
                 writeShort(out,OUTPUT_CHANNELS*2); writeShort(out,16); out.write("data".toByteArray(Charsets.US_ASCII)); writeInt(out,dataBytes.toInt())
             }
             return output
-        } finally { readers.forEach { runCatching{it.file.close()} }; runCatching{background?.file?.close()} }
+        } finally { readers.forEach { runCatching{it.close()} }; runCatching{background?.file?.close()} }
     }
 
     private class ClipReader(clip:GeneratedClip) {
         val index=clip.sceneIndex
         val startMs=clip.startMs
-        val file=RandomAccessFile(clip.file,"r")
+        private val path=clip.file
+        private var handle:RandomAccessFile?=null
+        val file:RandomAccessFile get()=handle ?: RandomAccessFile(path,"r").also{handle=it}
         val sampleRate:Int
         val channels:Int
         val bits:Int
         val durationMs:Long
         init {
-            file.seek(22); channels=readShort(file)
-            file.seek(24); sampleRate=readInt(file)
-            file.seek(34); bits=readShort(file)
-            require(file.length()>=44 && sampleRate>0) { "Scene "+(index+1)+" WAV header မမှန်ပါ။" }
-            durationMs=(file.length()-44L)*1000L/(sampleRate.toLong()*channels*bits/8)
+            RandomAccessFile(path,"r").use { source ->
+                source.seek(22);channels=readShort(source)
+                source.seek(24);sampleRate=readInt(source)
+                source.seek(34);bits=readShort(source)
+                require(source.length()>=44 && sampleRate>0) { "Scene "+(index+1)+" WAV header မမှန်ပါ။" }
+                durationMs=(source.length()-44L)*1000L/(sampleRate.toLong()*channels*bits/8)
+            }
         }
+        fun close(){handle?.close();handle=null}
     }
     private class BackgroundReader(val file:RandomAccessFile) {
         val channels:Int
