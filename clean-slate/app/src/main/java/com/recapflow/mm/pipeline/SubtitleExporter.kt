@@ -15,14 +15,16 @@ object SubtitleExporter {
         output.parentFile?.mkdirs()
         val sorted = lines.sortedWith(compareBy<BurmeseScriptLine> { it.startMs }.thenBy { it.index })
         output.bufferedWriter(Charsets.UTF_8).use { writer ->
-            sorted.forEachIndexed { index, line ->
+            var cueNumber = 0
+            sorted.forEach { line ->
                 val text = line.burmeseText.trim()
                 if (text.isNotEmpty()) {
+                    cueNumber += 1
                     val start = line.startMs.coerceAtLeast(0L)
                     val end = line.endMs.coerceAtLeast(start + 500L)
-                    writer.append((index + 1).toString()).append('\n')
+                    writer.append(cueNumber.toString()).append('\n')
                     writer.append(timestamp(start)).append(" --> ").append(timestamp(end)).append('\n')
-                    writer.append(text.replace("-->", "—>").replace('\r', ' ').replace('\n', ' ')).append('\n\n')
+                    writer.append(text.replace("-->", "—>").replace('\r', ' ').replace('\n', ' ')).append("\n\n")
                 }
             }
         }
