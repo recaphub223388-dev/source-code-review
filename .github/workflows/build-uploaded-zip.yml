@@ -1,4 +1,5 @@
 name: Build Uploaded RecapFlow MM ZIP
+# Rebuild after tightening the obsolete FAL-key assertion
 
 on:
   push:
