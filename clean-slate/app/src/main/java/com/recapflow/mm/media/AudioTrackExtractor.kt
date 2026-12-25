@@ -34,6 +34,8 @@ object AudioTrackExtractor {
                 buffer.clear()
                 val size = extractor.readSampleData(buffer, 0)
                 if (size < 0) break
+                buffer.position(0)
+                buffer.limit(size)
                 info.offset = 0
                 info.size = size
                 info.presentationTimeUs = extractor.sampleTime
