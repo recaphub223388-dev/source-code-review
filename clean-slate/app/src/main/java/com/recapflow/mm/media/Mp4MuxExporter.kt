@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,13 +45,13 @@ object Mp4MuxExporter {
             if(rotation!=0)muxer.setOrientationHint(rotation)
             muxer.start()
             var vDone=false;var aDone=false
-            var buffer=ByteBuffer.allocateDirect(4*1024*1024)
+            var buffer=ByteBuffer.allocateDirect(if(Build.VERSION.SDK_INT>=28) 4*1024*1024 else 16*1024*1024)
             val info=MediaCodec.BufferInfo()
             while(!vDone || !aDone){
                 val chooseVideo=when{vDone->false;aDone->true;else->videoExtractor.sampleTime<=audioExtractor.sampleTime}
                 val extractor=if(chooseVideo)videoExtractor else audioExtractor
                 if((chooseVideo&&vDone)||(!chooseVideo&&aDone))continue
-                val size=extractor.sampleSize
+                val size=if(Build.VERSION.SDK_INT>=28) extractor.sampleSize else buffer.capacity().toLong()
                 if(size<0){if(chooseVideo)vDone=true else aDone=true;continue}
                 if(size>buffer.capacity())buffer=ByteBuffer.allocateDirect(size.toInt())
                 buffer.clear()
