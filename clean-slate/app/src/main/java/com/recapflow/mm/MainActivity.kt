@@ -1,6 +1,7 @@
 package com.recapflow.mm
 
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,7 +67,10 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             runCatching { context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            vm.selectVideo(it, it.lastPathSegment?.substringAfterLast('/') ?: "Selected video")
+            val displayName=context.contentResolver.query(it,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+                if(cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: (it.lastPathSegment?.substringAfterLast('/') ?: "Selected video")
+            vm.selectVideo(it,displayName)
         }
     }
     Scaffold(containerColor=Ink, bottomBar={
