@@ -19,6 +19,7 @@ on:
       - 'patch_all_modes_quality.py'
       - 'patch_timing_budget_and_diagnostics.py'
       - 'patch_remove_unused_fal_key.py'
+      - 'patch_script_freshness.py'
   pull_request:
     branches: [ main ]
     paths:
@@ -74,6 +75,7 @@ jobs:
           python3 patch_all_modes_quality.py project
           python3 patch_timing_budget_and_diagnostics.py project
           python3 patch_remove_unused_fal_key.py project
+          python3 patch_script_freshness.py project
           echo "Patched engine: $engine"
           grep -n "TimelinePlannerV2" "$engine"
           grep -n "object TimelinePlannerV2" "$(dirname "$engine")/TimelinePlannerV2.kt"
