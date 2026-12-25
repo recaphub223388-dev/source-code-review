@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.recapflow.mm.core.*
 import com.recapflow.mm.pipeline.BurmeseScriptLine
+import kotlinx.coroutines.delay
 
 private val Ink = Color(0xFF0B1020)
 private val Panel = Color(0xFF151D32)
@@ -162,6 +163,15 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                     item { Text("Your projects",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold) }
                     if(state.projects.isEmpty()) item { Text("No projects yet.",color=Color.LightGray) }
                     items(state.projects,key={it.id}) { job ->
+                        var clockNow by remember(job.id) { mutableStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(job.id,job.stage,job.startedAt,job.updatedAt) {
+                            while(job.startedAt>0L && job.stage!=JobStage.COMPLETE && job.stage!=JobStage.FAILED) {
+                                delay(1000)
+                                clockNow=System.currentTimeMillis()
+                            }
+                        }
+                        val liveElapsed=if(job.startedAt>0L && job.stage!=JobStage.COMPLETE && job.stage!=JobStage.FAILED)
+                            job.elapsedMs+(clockNow-job.updatedAt).coerceAtLeast(0L) else job.elapsedMs
                         Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(16.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                             Text(job.title,color=Color.White,fontWeight=FontWeight.Bold)
                             Text("${job.mode.title} · ${job.stage.title}",color=Cyan)
