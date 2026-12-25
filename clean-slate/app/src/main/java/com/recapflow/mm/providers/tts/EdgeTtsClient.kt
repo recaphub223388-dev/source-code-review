@@ -42,8 +42,8 @@ class EdgeTtsClient(private val http:OkHttpClient=OkHttpClient.Builder().callTim
         GeneratedClip(-1,0L,output,(output.length()-44L)*1000L/(info.first.toLong()*info.second*2L))
     }
     private fun readWavInfo(file:File):Pair<Int,Int>{
-        val b=ByteBuffer.wrap(file.readBytes(),22,6).order(ByteOrder.LITTLE_ENDIAN)
-        return b.getInt(2) to b.getShort(0).toInt()
+        val b=ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        return b.getInt(24) to b.getShort(22).toInt()
     }
 }
 
@@ -110,7 +110,7 @@ private object Mp3PcmDecoder{
             }
         }finally{runCatching{codec?.stop()};codec?.release();extractor.release();raw.delete()}
     }
-    private fun writeInt(out:FileOutputStream,v:Int){out.write(v and 255);out.write((v shr 8)and 255);out.write((v shr 16)and 255);out.write((v shr 24)and 255)}
+    private fun writeInt(out:FileOutputStream,v:Int){out.write(v and 255);out.write((v shr 8) and 255);out.write((v shr 16) and 255);out.write((v shr 24) and 255)}
     private fun writeShort(out:FileOutputStream,v:Int){out.write(v and 255);out.write((v shr 8)and 255)}
 }
 private object MediaCodecInfoCompat{const val PCM_16BIT=2;const val PCM_FLOAT=4}
