@@ -37,8 +37,8 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
         return try {
             setForeground(foregroundInfo(if(regenerateOnly) "Regenerating script" else "Preparing media"))
-            val transcript = if (regenerateOnly) {
-                checkpoint(JobStage.SCRIPT,35,"အရင် Transcript ကိုသုံးပြီး Script အသစ်ရေးနေပါတယ်")
+            val transcript = if (regenerateOnly || artifacts.hasTranscript(id)) {
+                checkpoint(JobStage.SCRIPT,35,"သိမ်းထားတဲ့ Transcript ကိုသုံးပြီး Script ရေးနေပါတယ်")
                 artifacts.readTranscript(id)
             } else {
                 checkpoint(JobStage.UPLOAD,5,"Video မှ Audio Track ထုတ်နေပါတယ်")

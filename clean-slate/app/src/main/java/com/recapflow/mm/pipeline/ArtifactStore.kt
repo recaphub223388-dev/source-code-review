@@ -12,6 +12,7 @@ class ArtifactStore(context: Context) {
         lines.forEach { arr.put(JSONObject().put("index",it.index).put("startMs",it.startMs).put("endMs",it.endMs).put("text",it.text).put("speaker",it.speaker ?: "")) }
         return atomicWrite(jobId,"transcript.json",arr.toString())
     }
+    fun hasTranscript(jobId:String):Boolean = File(File(root,jobId),"transcript.json").isFile
     fun readTranscript(jobId: String): List<TranscriptLine> {
         val arr=JSONArray(File(File(root,jobId),"transcript.json").readText())
         return (0 until arr.length()).map { i -> val o=arr.getJSONObject(i); TranscriptLine(o.getInt("index"),o.getLong("startMs"),o.getLong("endMs"),o.getString("text"),o.optString("speaker").ifBlank { null }) }
