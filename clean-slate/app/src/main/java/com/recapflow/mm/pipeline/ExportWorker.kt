@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
-    private val store=JobStore(context)
+    private val store=JobStore.get(context)
     private val artifacts=ArtifactStore(context)
     override suspend fun doWork():Result{
         val id=inputData.getString(KEY_JOB_ID)?:return Result.failure()

@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val store = JobStore(context)
+    private val store = JobStore.get(context)
     private val vault = ApiKeyVault(context)
     private val artifacts = ArtifactStore(context)
 

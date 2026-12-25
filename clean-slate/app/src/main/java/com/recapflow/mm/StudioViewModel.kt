@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import java.util.UUID
 
 class StudioViewModel(app:Application):AndroidViewModel(app){
-    private val store=JobStore(app);private val vault=ApiKeyVault(app)
+    private val store=JobStore.get(app);private val vault=ApiKeyVault(app)
     private val selectedUri=kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private val selectedName=kotlinx.coroutines.flow.MutableStateFlow("")
     private val selectedMode=kotlinx.coroutines.flow.MutableStateFlow(ProjectMode.RECAP)
