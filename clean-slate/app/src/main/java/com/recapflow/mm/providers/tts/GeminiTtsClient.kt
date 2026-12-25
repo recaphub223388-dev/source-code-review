@@ -82,7 +82,8 @@ class TtsBatchService(private val client: GeminiTtsClient = GeminiTtsClient()) {
     suspend fun generate(
         lines: List<BurmeseScriptLine>, apiKey: String, outputDir: File,
         voiceFor: (BurmeseScriptLine) -> String,
-        concurrency: Int = 2, onProgress: (Int,Int) -> Unit = { _, _ -> }
+        concurrency: Int = 2, onProgress: (Int,Int) -> Unit = { _, _ -> },
+        provider: String = "GEMINI", edgeServerUrl: String = ""
     ): List<GeneratedClip> = coroutineScope {
         val semaphore=Semaphore(concurrency.coerceIn(1,3))
         var finished=0
@@ -90,7 +91,9 @@ class TtsBatchService(private val client: GeminiTtsClient = GeminiTtsClient()) {
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     val file=File(outputDir,"scene_"+line.index.toString().padStart(5,'0')+".wav")
-                    val clip=client.synthesize(line.burmeseText,apiKey,voiceFor(line),file)
+                    val clip=if(provider.equals("EDGE",true)) {
+                        EdgeTtsClient().synthesizeToWav(line.burmeseText,voiceFor(line),1.0f,edgeServerUrl,file)
+                    } else client.synthesize(line.burmeseText,apiKey,voiceFor(line),file)
                     synchronized(this@TtsBatchService) { finished++; onProgress(finished,lines.size) }
                     clip.copy(sceneIndex=line.index,startMs=line.startMs)
                 }
