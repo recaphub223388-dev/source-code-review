@@ -82,7 +82,7 @@ class TtsBatchService(private val client: GeminiTtsClient = GeminiTtsClient()) {
     suspend fun generate(
         lines: List<BurmeseScriptLine>, apiKey: String, outputDir: File,
         voiceFor: (BurmeseScriptLine) -> String,
-        concurrency: Int = 2, onProgress: (Int,Int) -> Unit = {}
+        concurrency: Int = 2, onProgress: (Int,Int) -> Unit = { _, _ -> }
     ): List<GeneratedClip> = coroutineScope {
         val semaphore=Semaphore(concurrency.coerceIn(1,3))
         var finished=0
