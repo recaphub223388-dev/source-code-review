@@ -4,6 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.os.Environment
+import android.net.Uri
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -46,12 +50,35 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             }
             mixed.delete()
             background?.delete()
-            job=job.copy(stage=JobStage.COMPLETE,progress=100,message="Export အောင်မြင်ပါပြီ",exportPath=output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
+            val published=publishToGallery(output)
+            job=job.copy(stage=JobStage.COMPLETE,progress=100,message=if(published!=null) "Export အောင်မြင်ပါပြီ · Movies/Recap Flow MM ထဲသိမ်းပြီးပါပြီ" else "Export အောင်မြင်ပါပြီ · App storage ထဲသိမ်းထားပါတယ်",exportPath=published?.toString() ?: output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.success()
         }catch(c:CancellationException){throw c}
         catch(e:Throwable){
             job=job.copy(stage=JobStage.FAILED,message=e.message ?: "Export failed",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.failure()
+        }
+    }
+    private fun publishToGallery(file:File):Uri? {
+        if(Build.VERSION.SDK_INT<29) return null
+        val values=ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME,file.name)
+            put(MediaStore.Video.Media.MIME_TYPE,"video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH,Environment.DIRECTORY_MOVIES+"/Recap Flow MM")
+            put(MediaStore.Video.Media.IS_PENDING,1)
+        }
+        val resolver=applicationContext.contentResolver
+        val uri=resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values) ?: return null
+        return try {
+            resolver.openOutputStream(uri,"w")?.use { output ->
+                file.inputStream().use { input -> input.copyTo(output,1024*1024) }
+            } ?: error("Gallery output stream မဖွင့်နိုင်ပါ။")
+            val done=ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING,0) }
+            resolver.update(uri,done,null,null)
+            uri
+        } catch(error:Throwable) {
+            resolver.delete(uri,null,null)
+            null
         }
     }
     private fun info(text:String):ForegroundInfo{
