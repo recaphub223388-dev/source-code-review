@@ -40,9 +40,9 @@ rep(vm,'''    fun setVideoUri(uri: Uri?) {
     }
 ''',"reset previous video script/cache view and timer")
 rep(vm,"    fun runAiScript() {","    fun runAiScript(forceRegenerate: Boolean = false) {","add force-regenerate argument")
-rep(vm,"                        originalTexts = baseSegments.map { it.originalText }\n","""                        originalTexts = baseSegments.map { it.originalText } +
-                            if (forceRegenerate) listOf("FORCE_REGENERATE:${System.currentTimeMillis()}") else emptyList()
-""","force a new cache key on regeneration")
+rep(vm,'''                    if (meta != null && JobCacheManager.verifyJsonArtifact(cachedFile, meta)) {
+''','''                    if (!forceRegenerate && meta != null && JobCacheManager.verifyJsonArtifact(cachedFile, meta)) {
+''',"bypass cache only during explicit regeneration while overwriting the normal script cache")
 rep(vm,'''                    _uiState.update { it.copy(statusLog = "Gemini AI (Parallel Fast Mode) မြန်မာ ${state.exportConfig.mode.label} ရေးနေပါတယ်...") }
 ''','''                    _uiState.update { it.copy(statusLog = if (forceRegenerate) "Gemini က Script အသစ်ပြန်ရေးနေပါတယ်..." else "Gemini AI (Parallel Fast Mode) မြန်မာ ${state.exportConfig.mode.label} ရေးနေပါတယ်...") }
 ''',"show regeneration progress")
