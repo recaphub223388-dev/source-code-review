@@ -57,7 +57,8 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
         notice.value="Gemini Script regeneration queued."
     }
     fun generateVoices(id:String){
-        if(vault.geminiKey().isBlank()){notice.value="Gemini API key အရင်ထည့်ပါ။";return}
+        if(vault.ttsProvider().equals("EDGE",true) && vault.edgeServerUrl().isBlank()){notice.value="Edge TTS server URL မထည့်ရသေးပါ။";return}
+        if(!vault.ttsProvider().equals("EDGE",true) && vault.geminiKey().isBlank()){notice.value="Gemini API key အရင်ထည့်ပါ။";return}
         val req=OneTimeWorkRequestBuilder<TtsWorker>().setInputData(Data.Builder().putString(TtsWorker.KEY_JOB_ID,id).build()).build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(id+"-tts",ExistingWorkPolicy.REPLACE,req)
         notice.value="Voice generation queued."
