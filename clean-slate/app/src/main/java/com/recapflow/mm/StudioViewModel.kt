@@ -8,6 +8,8 @@ import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.Data
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -47,12 +49,13 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
         store.upsert(ProjectJob(UUID.randomUUID().toString(),selectedName.value.ifBlank{"Untitled video"},uri,selectedMode.value,createdAt=now,updatedAt=now))
         notice.value="Project created. Start processing from Projects."
     }
+    private fun networkConstraints()=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     fun startJob(id:String){
         val current=store.find(id)
         if(current!=null && current.stage!=JobStage.CREATED && current.stage!=JobStage.FAILED){notice.value="ဒီ Project က လုပ်ဆောင်နေဆဲ သို့မဟုတ် နောက်အဆင့်ရောက်နေပါပြီ။";return}
         if(vault.assemblyKey().isBlank()){notice.value="AssemblyAI API key အရင်ထည့်ပါ။";return}
         if(vault.geminiKey().isBlank()){notice.value="Gemini API key အရင်ထည့်ပါ။";return}
-        val req=OneTimeWorkRequestBuilder<WorkflowWorker>().setInputData(Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).build()).build()
+        val req=OneTimeWorkRequestBuilder<WorkflowWorker>().setInputData(Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).build()).setConstraints(networkConstraints()).build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(id,ExistingWorkPolicy.KEEP,req)
         notice.value="Pipeline queued."
     }
@@ -62,7 +65,7 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
         if(current?.stage!=JobStage.REVIEW && current?.stage!=JobStage.FAILED){notice.value="လက်ရှိအဆင့်ပြီးမှ Script ပြန်ထုတ်ပါ။";return}
         if(vault.geminiKey().isBlank()){notice.value="Gemini API key အရင်ထည့်ပါ။";return}
         val data=Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).putBoolean(WorkflowWorker.KEY_REGENERATE_ONLY,true).build()
-        val req=OneTimeWorkRequestBuilder<WorkflowWorker>().setInputData(data).build()
+        val req=OneTimeWorkRequestBuilder<WorkflowWorker>().setInputData(data).setConstraints(networkConstraints()).build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(id,ExistingWorkPolicy.KEEP,req)
         notice.value="Gemini Script regeneration queued."
     }
@@ -72,7 +75,7 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
         if(current?.stage!=JobStage.REVIEW && current?.stage!=JobStage.FAILED){notice.value="Script review ပြီးမှ TTS စတင်ပါ။";return}
         if(vault.ttsProvider().equals("EDGE",true) && vault.edgeServerUrl().isBlank()){notice.value="Edge TTS server URL မထည့်ရသေးပါ။";return}
         if(!vault.ttsProvider().equals("EDGE",true) && vault.geminiKey().isBlank()){notice.value="Gemini API key အရင်ထည့်ပါ။";return}
-        val req=OneTimeWorkRequestBuilder<TtsWorker>().setInputData(Data.Builder().putString(TtsWorker.KEY_JOB_ID,id).build()).build()
+        val req=OneTimeWorkRequestBuilder<TtsWorker>().setInputData(Data.Builder().putString(TtsWorker.KEY_JOB_ID,id).build()).setConstraints(networkConstraints()).build()
         WorkManager.getInstance(getApplication()).enqueueUniqueWork(id,ExistingWorkPolicy.KEEP,req)
         notice.value="Voice generation queued."
     }
