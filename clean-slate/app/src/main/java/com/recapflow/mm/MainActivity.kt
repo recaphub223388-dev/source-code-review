@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -179,7 +180,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                     item {
                         Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             Text("AssemblyAI · Transcription",color=Cyan,fontWeight=FontWeight.Bold)
-                            OutlinedTextField(assembly,{assembly=it},modifier=Modifier.fillMaxWidth(),label={Text("AssemblyAI API key")},singleLine=true)
+                            OutlinedTextField(assembly,{assembly=it},modifier=Modifier.fillMaxWidth(),label={Text("AssemblyAI API key")},singleLine=true,visualTransformation=PasswordVisualTransformation())
                             Button(onClick={vm.saveAssemblyKey(assembly);assembly=""},modifier=Modifier.fillMaxWidth()) { Text(if(state.assemblyKeyPresent) "Update AssemblyAI key" else "Save AssemblyAI key") }
                             Text(if(state.assemblyKeyPresent) "Key stored encrypted on device" else "Not configured",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                         }
@@ -187,7 +188,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                     item {
                         Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             Text("Gemini · Script and voice",color=Cyan,fontWeight=FontWeight.Bold)
-                            OutlinedTextField(gemini,{gemini=it},modifier=Modifier.fillMaxWidth(),label={Text("Gemini API key")},singleLine=true)
+                            OutlinedTextField(gemini,{gemini=it},modifier=Modifier.fillMaxWidth(),label={Text("Gemini API key")},singleLine=true,visualTransformation=PasswordVisualTransformation())
                             Button(onClick={vm.saveGeminiKey(gemini);gemini=""},modifier=Modifier.fillMaxWidth()) { Text(if(state.geminiKeyPresent) "Update Gemini key" else "Save Gemini key") }
                             Text(if(state.geminiKeyPresent) "Key stored encrypted on device" else "Not configured",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                         }
