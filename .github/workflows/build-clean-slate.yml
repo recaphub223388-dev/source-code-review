@@ -1,5 +1,5 @@
 name: Recap Flow MM Clean-Slate v2 Build
-# Build clean-slate v2 SRT exporter compile validation and cue-format fix
+# Rebuild after correcting the SRT cue separator string literal
 on:
   push:
     branches: [rebuild/clean-slate-v1]
