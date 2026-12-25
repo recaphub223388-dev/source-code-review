@@ -38,6 +38,8 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
     fun saveVoices(male:String,female:String){vault.saveVoices(male,female);notice.value="Speaker voice mapping saved."}
     fun voiceProfiles():Pair<String,String> = vault.maleVoice() to vault.femaleVoice()
     fun ttsConfig():Pair<String,String> = vault.ttsProvider() to vault.edgeServerUrl()
+    fun backgroundVolume():Float=vault.backgroundVolume()
+    fun saveBackgroundVolume(value:Float){vault.saveBackgroundVolume(value);notice.value="Original background volume saved."}
     fun saveTtsConfig(provider:String,url:String){vault.saveTtsConfig(provider,url);notice.value="TTS provider settings saved."}
     fun createProject(){
         val uri=selectedUri.value?:run{notice.value="Select a video first.";return}

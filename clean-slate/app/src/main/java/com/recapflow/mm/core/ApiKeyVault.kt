@@ -22,4 +22,6 @@ class ApiKeyVault(context: Context) {
     fun ttsProvider(): String = prefs.getString("tts_provider","GEMINI").orEmpty()
     fun edgeServerUrl(): String = prefs.getString("edge_tts_url","https://recapflow-edge-tts.onrender.com").orEmpty()
     fun saveTtsConfig(provider:String,url:String){prefs.edit().putString("tts_provider",provider).putString("edge_tts_url",url.trim()).apply()}
+    fun backgroundVolume():Float=prefs.getFloat("background_volume",0.15f).coerceIn(0f,1f)
+    fun saveBackgroundVolume(value:Float){prefs.edit().putFloat("background_volume",value.coerceIn(0f,1f)).apply()}
 }

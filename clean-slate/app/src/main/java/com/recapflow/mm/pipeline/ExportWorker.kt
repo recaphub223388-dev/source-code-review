@@ -14,6 +14,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.recapflow.mm.core.JobStage
+import com.recapflow.mm.core.ApiKeyVault
 import com.recapflow.mm.core.JobStore
 import com.recapflow.mm.media.Mp4MuxExporter
 import com.recapflow.mm.media.OriginalAudioDecoder
@@ -23,6 +24,7 @@ import java.io.File
 
 class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     private val store=JobStore.get(context)
+    private val vault=ApiKeyVault(context)
     private val artifacts=ArtifactStore(context)
     override suspend fun doWork():Result{
         val id=inputData.getString(KEY_JOB_ID)?:return Result.failure()
@@ -46,7 +48,7 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 "Export storage မလုံလောက်ပါ။ ခန့်မှန်းလိုအပ်ချက် "+(required/1_000_000_000.0).let{"%.1f".format(it)}+" GB, လက်ရှိ "+(available/1_000_000_000.0).let{"%.1f".format(it)}+" GB ရှိပါတယ်။"
             }
             val background=OriginalAudioDecoder.decode(applicationContext,video,sourceBackground)
-            TimelineMixer.mix(clips,duration,mixed,background,0.15){pct->
+            TimelineMixer.mix(clips,duration,mixed,background,vault.backgroundVolume().toDouble()){pct->
                 job=job.copy(progress=90+(pct/20),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             job=job.copy(stage=JobStage.EXPORT,progress=95,message="Video နဲ့ AAC audio ပေါင်းနေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)

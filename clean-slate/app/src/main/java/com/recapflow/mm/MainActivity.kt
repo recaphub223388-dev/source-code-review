@@ -61,6 +61,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var femaleVoice by remember { mutableStateOf(savedVoices.second) }
     var maleVoiceMenu by remember { mutableStateOf(false) }
     var femaleVoiceMenu by remember { mutableStateOf(false) }
+    var backgroundVolume by remember { mutableStateOf(vm.backgroundVolume()) }
     var activeScript by remember { mutableStateOf<List<BurmeseScriptLine>?>(null) }
     var activeScriptJobId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -145,6 +146,14 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                                 }
                             }
                             Button(onClick={vm.saveVoices(maleVoice,femaleVoice)},modifier=Modifier.fillMaxWidth()) { Text("Save voice profiles") }
+                        }
+                    }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("Original background audio",color=Cyan,fontWeight=FontWeight.Bold)
+                            Text((backgroundVolume*100).toInt().toString()+"% volume",color=Color.LightGray)
+                            Slider(value=backgroundVolume,onValueChange={backgroundVolume=it},valueRange=0f..1f)
+                            Button(onClick={vm.saveBackgroundVolume(backgroundVolume)},modifier=Modifier.fillMaxWidth()) { Text("Save background volume") }
                         }
                     }
                     item { Text(state.notice,color=Color(0xFFB8C4D9)) }
