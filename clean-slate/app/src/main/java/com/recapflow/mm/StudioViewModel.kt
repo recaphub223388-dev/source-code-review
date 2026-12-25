@@ -95,6 +95,16 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
             context.startActivity(intent)
         }.onFailure{notice.value="Video ဖွင့်မရပါ။ Gallery ထဲက Recap Flow MM folder ကိုစစ်ပါ။"}
     }
+    fun openSubtitle(path:String?) {
+        if(path.isNullOrBlank()){notice.value="Subtitle file မရှိပါ။";return}
+        runCatching {
+            val context=getApplication<Application>()
+            val uri=if(path.startsWith("content://")) Uri.parse(path) else FileProvider.getUriForFile(context,context.packageName+".files",File(path))
+            val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/x-subrip")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }.onFailure { notice.value="SRT ဖွင့်မရပါ။ Downloads/Recap Flow MM ထဲက file ကိုစစ်ပါ။" }
+    }
     fun scriptFor(id:String):List<BurmeseScriptLine> = store.find(id)?.scriptPath?.let{runCatching{ArtifactStore(getApplication()).readScript(it)}.getOrNull()}.orEmpty()
     fun saveScript(id:String,lines:List<BurmeseScriptLine>){
         val file=ArtifactStore(getApplication()).writeScript(id,lines)
