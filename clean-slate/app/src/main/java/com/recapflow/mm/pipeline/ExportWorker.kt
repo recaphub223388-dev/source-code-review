@@ -42,13 +42,14 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             val duration=Mp4MuxExporter.videoDurationMs(applicationContext,video)
             val sourceBytes=applicationContext.contentResolver.openFileDescriptor(video,"r")?.use{it.statSize} ?: -1L
             val pcmBytes=duration*TimelineMixer.OUTPUT_RATE*TimelineMixer.OUTPUT_CHANNELS*2L/1000L+44L
-            val required=pcmBytes*2L+(if(sourceBytes>0L) sourceBytes else 0L)+256L*1024L*1024L
+            val bgVolume=vault.backgroundVolume()
+            val required=pcmBytes*(if(bgVolume>0f) 2L else 1L)+(if(sourceBytes>0L) sourceBytes else 0L)+256L*1024L*1024L
             val available=tempDir.usableSpace
             require(available>required) {
                 "Export storage မလုံလောက်ပါ။ ခန့်မှန်းလိုအပ်ချက် "+(required/1_000_000_000.0).let{"%.1f".format(it)}+" GB, လက်ရှိ "+(available/1_000_000_000.0).let{"%.1f".format(it)}+" GB ရှိပါတယ်။"
             }
-            val background=OriginalAudioDecoder.decode(applicationContext,video,sourceBackground)
-            TimelineMixer.mix(clips,duration,mixed,background,vault.backgroundVolume().toDouble()){pct->
+            val background=if(bgVolume>0f) OriginalAudioDecoder.decode(applicationContext,video,sourceBackground) else null
+            TimelineMixer.mix(clips,duration,mixed,background,bgVolume.toDouble()){pct->
                 job=job.copy(progress=90+(pct/20),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             job=job.copy(stage=JobStage.EXPORT,progress=95,message="Video နဲ့ AAC audio ပေါင်းနေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
