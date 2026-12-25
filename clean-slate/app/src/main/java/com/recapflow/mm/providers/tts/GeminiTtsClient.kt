@@ -20,6 +20,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.io.RandomAccessFile
 
 class GeminiTtsClient(
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(180,TimeUnit.SECONDS).build(),
@@ -90,14 +92,33 @@ class TtsBatchService(private val client: GeminiTtsClient = GeminiTtsClient()) {
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     val file=File(outputDir,"scene_"+line.index.toString().padStart(5,'0')+".wav")
-                    val clip=if(provider.equals("EDGE",true)) {
-                        EdgeTtsClient().synthesizeToWav(line.burmeseText,voiceFor(line),1.0f,edgeServerUrl,file)
-                    } else client.synthesize(line.burmeseText,apiKey,voiceFor(line),file)
+                    val voice=voiceFor(line)
+                    val fingerprint=sha256(line.burmeseText+"|"+voice+"|"+provider+"|"+edgeServerUrl+"|1.0")
+                    val meta=File(file.absolutePath+".meta")
+                    val cached=if(file.isFile&&file.length()>44L&&meta.isFile&&runCatching{meta.readText()==fingerprint}.getOrDefault(false)) {
+                        runCatching{readCachedClip(file,line.index,line.startMs)}.getOrNull()
+                    } else null
+                    val clip=cached ?: if(provider.equals("EDGE",true)) {
+                        EdgeTtsClient().synthesizeToWav(line.burmeseText,voice,1.0f,edgeServerUrl,file)
+                    } else client.synthesize(line.burmeseText,apiKey,voice,file).also { meta.writeText(fingerprint) }
+                    if(cached!=null && !meta.exists()) meta.writeText(fingerprint)
+                    if(provider.equals("EDGE",true)&&cached==null) meta.writeText(fingerprint)
                     synchronized(this@TtsBatchService) { finished++; onProgress(finished,lines.size) }
                     clip.copy(sceneIndex=line.index,startMs=line.startMs)
                 }
             }
         }.awaitAll()
         clips.sortedBy { it.sceneIndex }
+    }
+    private fun sha256(value:String):String=MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString(""){"%02x".format(it)}
+    private fun readCachedClip(file:File,index:Int,startMs:Long):GeneratedClip {
+        RandomAccessFile(file,"r").use { raf ->
+            raf.seek(22);val channels=java.lang.Short.toUnsignedInt(java.lang.Short.reverseBytes(raf.readShort()))
+            raf.seek(24);val rate=Integer.reverseBytes(raf.readInt())
+            raf.seek(34);val bits=java.lang.Short.toUnsignedInt(java.lang.Short.reverseBytes(raf.readShort()))
+            require(channels in 1..2 && rate>0 && bits==16)
+            val duration=(raf.length()-44L)*1000L/(rate.toLong()*channels*bits/8)
+            return GeneratedClip(index,startMs,file,duration)
+        }
     }
 }
