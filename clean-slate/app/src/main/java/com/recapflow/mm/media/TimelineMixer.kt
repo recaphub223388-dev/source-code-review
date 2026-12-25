@@ -49,11 +49,12 @@ object TimelineMixer {
                         if(overlapEnd<=overlapStart) return@forEach
                         val srcStart=((overlapStart-clip.startMs)*clip.sampleRate/1000.0).toInt().coerceAtLeast(0)
                         val srcEnd=ceil((overlapEnd-clip.startMs)*clip.sampleRate/1000.0).toInt()+2
-                        val srcCount=(srcEnd-srcStart).coerceAtLeast(0)
+                        val totalSourceFrames=((clip.file.length()-44L)/(clip.channels*2L)).toInt()
+                        val srcCount=(min(srcEnd,totalSourceFrames)-srcStart).coerceAtLeast(0)
                         if(srcCount<=0) return@forEach
                         val bytes=ByteArray(srcCount*clip.channels*2)
                         clip.file.seek(44L+srcStart.toLong()*clip.channels*2L)
-                        val got=runCatching{clip.file.read(bytes)}.getOrDefault(-1)
+                        val got=runCatching{clip.file.readFully(bytes);bytes.size}.getOrDefault(-1)
                         if(got<=0) return@forEach
                         val availableFrames=got/(clip.channels*2)
                         val firstOut=max(0,((overlapStart-blockStartMs)*OUTPUT_RATE/1000.0).toInt())
@@ -80,10 +81,11 @@ object TimelineMixer {
                                         if(background!=null && backgroundVolume>0.0) {
                         val bgStart=((frameStart.toDouble()*background.sampleRate)/OUTPUT_RATE).toInt()
                         val bgEnd=ceil(((frameStart+count).toDouble()*background.sampleRate)/OUTPUT_RATE).toInt()+2
-                        val bgFrames=(bgEnd-bgStart).coerceAtLeast(0)
+                        val bgTotalFrames=((background.file.length()-44L)/(background.channels*2L)).toInt()
+                        val bgFrames=(min(bgEnd,bgTotalFrames)-bgStart).coerceAtLeast(0)
                         val bgBytes=ByteArray(bgFrames*background.channels*2)
                         background.file.seek(44L+bgStart.toLong()*background.channels*2L)
-                        val bgRead=runCatching{background.file.read(bgBytes)}.getOrDefault(-1)
+                        val bgRead=runCatching{background.file.readFully(bgBytes);bgBytes.size}.getOrDefault(-1)
                         val available=if(bgRead>0) bgRead/(background.channels*2) else 0
                         for(outFrame in 0 until count) {
                             val pos=(frameStart+outFrame).toDouble()*background.sampleRate/OUTPUT_RATE
