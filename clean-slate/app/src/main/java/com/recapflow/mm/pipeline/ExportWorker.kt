@@ -24,6 +24,9 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
     override suspend fun doWork():Result{
         val id=inputData.getString(KEY_JOB_ID)?:return Result.failure()
         var job=store.find(id)?:return Result.failure()
+        val tempDir=File(applicationContext.cacheDir,"rfmm_jobs/"+id).apply{mkdirs()}
+        val sourceBackground=File(tempDir,"source_background.wav")
+        val mixed=File(tempDir,"timeline_48k.wav")
         return try{
             if(job.startedAt==0L){job=job.copy(startedAt=System.currentTimeMillis());store.upsert(job)}
             val clips=artifacts.readClips(id)
@@ -32,9 +35,7 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             job=job.copy(stage=JobStage.TIMELINE,progress=90,message="Audio timeline တည်ဆောက်နေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
             val video=Uri.parse(job.videoUri)
             val duration=Mp4MuxExporter.videoDurationMs(applicationContext,video)
-            val sourceBackground=File(applicationContext.cacheDir,"rfmm_jobs/"+id+"/source_background.wav")
             val background=OriginalAudioDecoder.decode(applicationContext,video,sourceBackground)
-            val mixed=File(applicationContext.cacheDir,"rfmm_jobs/"+id+"/timeline_48k.wav")
             TimelineMixer.mix(clips,duration,mixed,background,0.15){pct->
                 job=job.copy(progress=90+(pct/5),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }

@@ -49,6 +49,7 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     onUploadProgress={ pct -> job=job.copy(progress=12+(pct*18/100),message="Audio upload "+pct+"%",updatedAt=System.currentTimeMillis());store.upsert(job) },
                     onStatus={ msg -> job=job.copy(message=msg,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job) })
                 artifacts.writeTranscript(id,lines)
+                audio.delete()
                 lines
             }
             if(transcript.isEmpty()) error("Transcript မရှိပါ။")
