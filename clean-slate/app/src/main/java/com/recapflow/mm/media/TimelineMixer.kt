@@ -20,7 +20,7 @@ object TimelineMixer {
         val background=backgroundFile?.takeIf{it.isFile&&it.length()>44L}?.let{BackgroundReader(it)}
         try {
             readers.forEach { require(it.channels in 1..2 && it.bits==16) { "လက်ရှိ TTS timeline က 16-bit PCM WAV ကိုသာ လက်ခံပါတယ်။" } }
-            readers.forEach { require(it.startMs+it.durationMs<=durationMs+250) { "Scene "+(it.index+1)+" အသံက Video အဆုံးထက်ကျော်နေပါတယ်။" } }
+            readers.forEach { require(it.startMs+it.durationMs<=durationMs) { "Scene "+(it.index+1)+" အသံက Video အဆုံးထက်ကျော်နေပါတယ်။" } }
             output.parentFile?.mkdirs()
             val expectedBytes=durationMs*OUTPUT_RATE*OUTPUT_CHANNELS*2L/1000L+44L
             val freeBytes=output.parentFile?.usableSpace ?: output.usableSpace
