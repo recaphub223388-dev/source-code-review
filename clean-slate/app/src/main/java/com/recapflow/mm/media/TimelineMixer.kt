@@ -146,7 +146,8 @@ object TimelineMixer {
         }
         fun close(){handle?.close();handle=null}
     }
-    private class BackgroundReader(val file:RandomAccessFile) {
+    private class BackgroundReader(path:File) {
+        val file=RandomAccessFile(path,"r")
         val channels:Int
         val sampleRate:Int
         init {
