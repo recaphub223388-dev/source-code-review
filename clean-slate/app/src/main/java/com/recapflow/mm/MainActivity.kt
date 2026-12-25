@@ -50,6 +50,10 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var tab by remember { mutableStateOf("Studio") }
     var assembly by remember { mutableStateOf("") }
     var gemini by remember { mutableStateOf("") }
+    var maleVoice by remember { mutableStateOf("Puck") }
+    var femaleVoice by remember { mutableStateOf("Kore") }
+    var maleVoiceMenu by remember { mutableStateOf(false) }
+    var femaleVoiceMenu by remember { mutableStateOf(false) }
     var activeScript by remember { mutableStateOf<List<BurmeseScriptLine>?>(null) }
     var activeScriptJobId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -92,6 +96,30 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                                 }
                             }
                             Button(onClick={vm.createProject()},modifier=Modifier.fillMaxWidth(),enabled=state.selectedVideoUri!=null) { Text("Create project") }
+                        }
+                    }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("Speaker voice profiles",color=Cyan,fontWeight=FontWeight.Bold)
+                            Text("Speaker A · Male voice",color=Color.LightGray)
+                            Box {
+                                OutlinedButton(onClick={maleVoiceMenu=true}) { Text(maleVoice) }
+                                DropdownMenu(expanded=maleVoiceMenu,onDismissRequest={maleVoiceMenu=false}) {
+                                    listOf("Puck","Charon","Fenrir","Orus","Zephyr","Achird","Algieba").forEach { voice ->
+                                        DropdownMenuItem(text={Text(voice)},onClick={maleVoice=voice;maleVoiceMenu=false})
+                                    }
+                                }
+                            }
+                            Text("Speaker B · Female voice",color=Color.LightGray)
+                            Box {
+                                OutlinedButton(onClick={femaleVoiceMenu=true}) { Text(femaleVoice) }
+                                DropdownMenu(expanded=femaleVoiceMenu,onDismissRequest={femaleVoiceMenu=false}) {
+                                    listOf("Kore","Aoede","Leda","Callirrhoe","Autonoe","Despina","Erinome","Laomedeia").forEach { voice ->
+                                        DropdownMenuItem(text={Text(voice)},onClick={femaleVoice=voice;femaleVoiceMenu=false})
+                                    }
+                                }
+                            }
+                            Button(onClick={vm.saveVoices(maleVoice,femaleVoice)},modifier=Modifier.fillMaxWidth()) { Text("Save voice profiles") }
                         }
                     }
                     item { Text(state.notice,color=Color(0xFFB8C4D9)) }
