@@ -1,0 +1,127 @@
+package com.recapflow.mm
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.recapflow.mm.core.*
+
+private val Ink = Color(0xFF0B1020)
+private val Panel = Color(0xFF151D32)
+private val Violet = Color(0xFF8B5CF6)
+private val Cyan = Color(0xFF22D3EE)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme(colorScheme = darkColorScheme(primary=Violet, secondary=Cyan, background=Ink, surface=Panel)) { RecapFlowRoot() } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var tab by remember { mutableStateOf("Studio") }
+    var assembly by remember { mutableStateOf("") }
+    var gemini by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            runCatching { context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            vm.selectVideo(it, it.lastPathSegment?.substringAfterLast('/') ?: "Selected video")
+        }
+    }
+    Scaffold(containerColor=Ink, bottomBar={
+        NavigationBar(containerColor=Panel) {
+            listOf("Studio","Projects","Keys").forEach { item ->
+                NavigationBarItem(selected=tab==item,onClick={tab=item},icon={
+                    Icon(when(item){"Studio"->Icons.Default.Movie; "Projects"->Icons.Default.VideoLibrary;else->Icons.Default.Key},null)
+                },label={Text(item)})
+            }
+        }
+    }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=18.dp), verticalArrangement=Arrangement.spacedBy(14.dp), contentPadding=PaddingValues(top=20.dp,bottom=28.dp)) {
+            item {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("RECAP FLOW",color=Cyan,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
+                        Text("MM",color=Color.White,style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Black)
+                    }
+                    Surface(color=Color(0xFF203047),shape=RoundedCornerShape(50)) { Text("V2 · CLEAN BUILD",Modifier.padding(horizontal=12.dp,vertical=7.dp),color=Cyan,style=MaterialTheme.typography.labelSmall) }
+                }
+            }
+            when(tab) {
+                "Studio" -> {
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF242B58),Color(0xFF172B40))),RoundedCornerShape(24.dp)).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text("Create a new video project",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                            Text("A fresh workflow for recap, dubbing and Myanmar subtitles.",color=Color(0xFFCCD6E8))
+                            Button(onClick={picker.launch(arrayOf("video/*"))},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.VideoFile,null); Spacer(Modifier.width(8.dp)); Text(if(state.selectedVideoName.isBlank()) "Choose video" else state.selectedVideoName,maxLines=1) }
+                            ProjectMode.entries.forEach { mode ->
+                                Row(Modifier.fillMaxWidth().clickable { vm.selectMode(mode) }.background(if(state.mode==mode) Color(0xFF40346C) else Panel,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    RadioButton(selected=state.mode==mode,onClick={vm.selectMode(mode)})
+                                    Text(mode.title,color=Color.White,fontWeight=if(state.mode==mode) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                            Button(onClick={vm.createProject()},modifier=Modifier.fillMaxWidth(),enabled=state.selectedVideoUri!=null) { Text("Create project") }
+                        }
+                    }
+                    item { Text(state.notice,color=Color(0xFFB8C4D9)) }
+                }
+                "Projects" -> {
+                    item { Text("Your projects",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold) }
+                    if(state.projects.isEmpty()) item { Text("No projects yet.",color=Color.LightGray) }
+                    items(state.projects,key={it.id}) { job ->
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(16.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Text(job.title,color=Color.White,fontWeight=FontWeight.Bold)
+                            Text("${job.mode.title} · ${job.stage.title}",color=Cyan)
+                            Text(job.message,color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(progress={job.progress/100f},modifier=Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                else -> {
+                    item { Text("Secure API keys",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold) }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("AssemblyAI · Transcription",color=Cyan,fontWeight=FontWeight.Bold)
+                            OutlinedTextField(assembly,{assembly=it},modifier=Modifier.fillMaxWidth(),label={Text("AssemblyAI API key")},singleLine=true)
+                            Button(onClick={vm.saveAssemblyKey(assembly);assembly=""},modifier=Modifier.fillMaxWidth()) { Text(if(state.assemblyKeyPresent) "Update AssemblyAI key" else "Save AssemblyAI key") }
+                            Text(if(state.assemblyKeyPresent) "Key stored encrypted on device" else "Not configured",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("Gemini · Script and voice",color=Cyan,fontWeight=FontWeight.Bold)
+                            OutlinedTextField(gemini,{gemini=it},modifier=Modifier.fillMaxWidth(),label={Text("Gemini API key")},singleLine=true)
+                            Button(onClick={vm.saveGeminiKey(gemini);gemini=""},modifier=Modifier.fillMaxWidth()) { Text(if(state.geminiKeyPresent) "Update Gemini key" else "Save Gemini key") }
+                            Text(if(state.geminiKeyPresent) "Key stored encrypted on device" else "Not configured",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    item { Text(state.notice,color=Color(0xFFB8C4D9)) }
+                }
+            }
+        }
+    }
+}
