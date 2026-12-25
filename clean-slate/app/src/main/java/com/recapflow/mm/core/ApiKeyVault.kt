@@ -16,4 +16,7 @@ class ApiKeyVault(context: Context) {
     fun geminiKey(): String = prefs.getString("gemini", "").orEmpty()
     fun saveAssemblyKey(value: String) { prefs.edit().putString("assemblyai", value.trim()).apply() }
     fun saveGeminiKey(value: String) { prefs.edit().putString("gemini", value.trim()).apply() }
+    fun maleVoice(): String = prefs.getString("male_voice", "Puck").orEmpty()
+    fun femaleVoice(): String = prefs.getString("female_voice", "Kore").orEmpty()
+    fun saveVoices(male: String, female: String) { prefs.edit().putString("male_voice",male).putString("female_voice",female).apply() }
 }

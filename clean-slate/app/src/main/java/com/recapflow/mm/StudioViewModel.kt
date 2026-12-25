@@ -32,6 +32,7 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
     fun selectMode(mode:ProjectMode){selectedMode.value=mode}
     fun saveAssemblyKey(value:String){vault.saveAssemblyKey(value);notice.value="AssemblyAI key saved securely on this device."}
     fun saveGeminiKey(value:String){vault.saveGeminiKey(value);notice.value="Gemini key saved securely on this device."}
+    fun saveVoices(male:String,female:String){vault.saveVoices(male,female);notice.value="Speaker voice mapping saved."}
     fun createProject(){
         val uri=selectedUri.value?:run{notice.value="Select a video first.";return}
         val now=System.currentTimeMillis()

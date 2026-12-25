@@ -31,7 +31,7 @@ class TtsWorker(context:Context,params:WorkerParameters):CoroutineWorker(context
             setForeground(info("Gemini TTS စတင်နေပါတယ်"))
             job=job.copy(stage=JobStage.TTS,progress=62,message="Gemini TTS အသံထုတ်နေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
             val clips=TtsBatchService().generate(lines,vault.geminiKey(),File(applicationContext.filesDir,"projects-v2/"+id+"/audio"),
-                voiceFor={ line -> when(line.speaker?.uppercase()) { "B","2" -> "Kore"; "A","1" -> "Puck"; else -> "Zephyr" } },
+                voiceFor={ line -> when(line.speaker?.uppercase()) { "B","2" -> vault.femaleVoice(); "A","1" -> vault.maleVoice(); else -> vault.maleVoice() } },
                 concurrency=2,onProgress={ done,total ->
                     job=job.copy(progress=60+(done*30/total),message="Voice clips "+done+"/"+total,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
                 })
