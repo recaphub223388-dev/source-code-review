@@ -15,8 +15,9 @@ import java.nio.ByteOrder
 object OriginalAudioDecoder {
     suspend fun decode(context:Context,source:Uri,output:File):File?=withContext(Dispatchers.IO){
         val extractor=MediaExtractor();var codec:MediaCodec?=null
+        val descriptor=context.contentResolver.openFileDescriptor(source,"r") ?: error("Video ဖိုင်ကိုဖွင့်မရပါ။")
         try{
-            context.contentResolver.openFileDescriptor(source,"r")?.use{extractor.setDataSource(it.fileDescriptor)} ?: error("Video ဖိုင်ကိုဖွင့်မရပါ။")
+            extractor.setDataSource(descriptor.fileDescriptor)
             val track=(0 until extractor.trackCount).firstOrNull{extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/")==true} ?: return@withContext null
             extractor.selectTrack(track)
             val format=extractor.getTrackFormat(track)
@@ -73,7 +74,7 @@ object OriginalAudioDecoder {
                 out.write("data".toByteArray());writeInt(out,dataSize)
             }
             output
-        }finally{runCatching{codec?.stop()};codec?.release();extractor.release()}
+        }finally{runCatching{codec?.stop()};codec?.release();descriptor.close();extractor.release()}
     }
     private fun toPcm16(data:ByteArray,encoding:Int):ByteArray=when(encoding){
         4->{

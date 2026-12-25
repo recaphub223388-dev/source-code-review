@@ -14,10 +14,9 @@ object AudioTrackExtractor {
     suspend fun extract(context: Context, source: Uri, output: File): File = withContext(Dispatchers.IO) {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
+        val descriptor=context.contentResolver.openFileDescriptor(source,"r") ?: error("Video ဖိုင်ကို ဖွင့်မရပါ။")
         try {
-            context.contentResolver.openFileDescriptor(source, "r")?.use { descriptor ->
-                extractor.setDataSource(descriptor.fileDescriptor)
-            } ?: error("Video ဖိုင်ကို ဖွင့်မရပါ။")
+            extractor.setDataSource(descriptor.fileDescriptor)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: error("ဒီ Video မှာ Audio Track မတွေ့ပါ။")
@@ -47,6 +46,7 @@ object AudioTrackExtractor {
             output
         } finally {
             runCatching { muxer?.release() }
+            descriptor.close()
             extractor.release()
         }
     }
