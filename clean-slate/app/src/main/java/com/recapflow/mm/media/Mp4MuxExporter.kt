@@ -32,7 +32,7 @@ object Mp4MuxExporter {
         try {
             encodeAac(mixedWav,audioOnly)
             descriptor=context.contentResolver.openFileDescriptor(video,"r") ?: error("Video ဖိုင်ကိုဖွင့်မရပါ။")
-            videoExtractor.setDataSource(descriptor.fileDescriptor)
+            videoExtractor.setDataSource(descriptor!!.fileDescriptor)
             audioExtractor.setDataSource(audioOnly.absolutePath)
             val videoTrack=(0 until videoExtractor.trackCount).firstOrNull{videoExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/")==true} ?: error("Video track မတွေ့ပါ။")
             val audioTrack=(0 until audioExtractor.trackCount).firstOrNull{audioExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/")==true} ?: error("AAC audio track မတွေ့ပါ။")
