@@ -92,7 +92,6 @@ object Mp4MuxExporter {
                         if(inputIndex>=0){
                             val inBuffer=codec.getInputBuffer(inputIndex)!!
                             inBuffer.clear()
-                            val read=input.read(ByteArray(0))
                             val temp=ByteArray(minOf(inBuffer.remaining(),65536))
                             val count=input.read(temp)
                             if(count<0){
@@ -102,8 +101,9 @@ object Mp4MuxExporter {
                                 inBuffer.put(temp,0,count)
                                 val aligned=count-(count%4)
                                 val pts=totalBytes*1_000_000L/(TimelineMixer.OUTPUT_RATE*TimelineMixer.OUTPUT_CHANNELS*2L)
-                                codec.queueInputBuffer(inputIndex,0,aligned,pts,0);totalBytes+=aligned
-                                if(aligned<count){inputDone=true}
+                                val flags=if(count<temp.size) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0
+                                codec.queueInputBuffer(inputIndex,0,aligned,pts,flags);totalBytes+=aligned
+                                if(flags!=0) inputDone=true
                             }
                         }
                     }
