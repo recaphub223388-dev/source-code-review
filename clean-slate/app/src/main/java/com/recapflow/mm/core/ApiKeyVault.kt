@@ -19,4 +19,7 @@ class ApiKeyVault(context: Context) {
     fun maleVoice(): String = prefs.getString("male_voice", "Puck").orEmpty()
     fun femaleVoice(): String = prefs.getString("female_voice", "Kore").orEmpty()
     fun saveVoices(male: String, female: String) { prefs.edit().putString("male_voice",male).putString("female_voice",female).apply() }
+    fun ttsProvider(): String = prefs.getString("tts_provider","GEMINI").orEmpty()
+    fun edgeServerUrl(): String = prefs.getString("edge_tts_url","https://recapflow-edge-tts.onrender.com").orEmpty()
+    fun saveTtsConfig(provider:String,url:String){prefs.edit().putString("tts_provider",provider).putString("edge_tts_url",url.trim()).apply()}
 }

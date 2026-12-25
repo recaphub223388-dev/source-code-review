@@ -34,6 +34,8 @@ class StudioViewModel(app:Application):AndroidViewModel(app){
     fun saveGeminiKey(value:String){vault.saveGeminiKey(value);notice.value="Gemini key saved securely on this device."}
     fun saveVoices(male:String,female:String){vault.saveVoices(male,female);notice.value="Speaker voice mapping saved."}
     fun voiceProfiles():Pair<String,String> = vault.maleVoice() to vault.femaleVoice()
+    fun ttsConfig():Pair<String,String> = vault.ttsProvider() to vault.edgeServerUrl()
+    fun saveTtsConfig(provider:String,url:String){vault.saveTtsConfig(provider,url);notice.value="TTS provider settings saved."}
     fun createProject(){
         val uri=selectedUri.value?:run{notice.value="Select a video first.";return}
         val now=System.currentTimeMillis()
