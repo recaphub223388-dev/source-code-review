@@ -46,6 +46,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var assembly by remember { mutableStateOf("") }
     var gemini by remember { mutableStateOf("") }
     var activeScript by remember { mutableStateOf<List<BurmeseScriptLine>?>(null) }
+    var activeScriptJobId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
@@ -103,7 +104,8 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                                 Button(onClick={vm.startJob(job.id)},modifier=Modifier.fillMaxWidth()) { Text(if(job.stage==JobStage.FAILED) "Retry pipeline" else "Start processing") }
                             }
                             if (job.stage == JobStage.REVIEW && job.scriptPath != null) {
-                                OutlinedButton(onClick={activeScript=vm.scriptFor(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Review Burmese script") }
+                                OutlinedButton(onClick={activeScriptJobId=job.id;activeScript=vm.scriptFor(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Review Burmese script") }
+                                OutlinedButton(onClick={vm.regenerateScript(job.id)},modifier=Modifier.fillMaxWidth()) { Text("↻ Regenerate script") }
                             }
                         }
                     }
@@ -132,20 +134,31 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
         }
         if (activeScript != null) {
             AlertDialog(
-                onDismissRequest={activeScript=null},
+                onDismissRequest={activeScript=null;activeScriptJobId=null},
                 title={Text("Burmese script review")},
                 text={
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.heightIn(max=480.dp)) {
                         items(activeScript!!) { line ->
                             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                                 Text("Scene " + (line.index+1),color=Cyan,style=MaterialTheme.typography.labelSmall)
-                                Text(line.burmeseText,color=Color.White)
+                                OutlinedTextField(
+                                    value=line.burmeseText,
+                                    onValueChange={ edited -> activeScript=activeScript!!.map { current -> if(current.index==line.index) current.copy(burmeseText=edited) else current } },
+                                    modifier=Modifier.fillMaxWidth(),
+                                    textStyle=MaterialTheme.typography.bodyMedium
+                                )
                             }
                             HorizontalDivider()
                         }
                     }
                 },
-                confirmButton={TextButton(onClick={activeScript=null}) { Text("Close") }}
+                confirmButton={
+                    TextButton(onClick={
+                        activeScriptJobId?.let { id -> vm.saveScript(id,activeScript.orEmpty()) }
+                        activeScript=null;activeScriptJobId=null
+                    }) { Text("Save script") }
+                },
+                dismissButton={TextButton(onClick={activeScript=null;activeScriptJobId=null}) { Text("Close") }}
             )
         }
     }
