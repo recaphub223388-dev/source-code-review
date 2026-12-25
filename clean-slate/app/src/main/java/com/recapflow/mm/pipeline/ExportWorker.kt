@@ -38,6 +38,13 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             job=job.copy(stage=JobStage.TIMELINE,progress=90,message="Audio timeline တည်ဆောက်နေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
             val video=Uri.parse(job.videoUri)
             val duration=Mp4MuxExporter.videoDurationMs(applicationContext,video)
+            val sourceBytes=applicationContext.contentResolver.openFileDescriptor(video,"r")?.use{it.statSize} ?: -1L
+            val pcmBytes=duration*TimelineMixer.OUTPUT_RATE*TimelineMixer.OUTPUT_CHANNELS*2L/1000L+44L
+            val required=pcmBytes*2L+(if(sourceBytes>0L) sourceBytes else 0L)+256L*1024L*1024L
+            val available=tempDir.usableSpace
+            require(available>required) {
+                "Export storage မလုံလောက်ပါ။ ခန့်မှန်းလိုအပ်ချက် "+(required/1_000_000_000.0).let{"%.1f".format(it)}+" GB, လက်ရှိ "+(available/1_000_000_000.0).let{"%.1f".format(it)}+" GB ရှိပါတယ်။"
+            }
             val background=OriginalAudioDecoder.decode(applicationContext,video,sourceBackground)
             TimelineMixer.mix(clips,duration,mixed,background,0.15){pct->
                 job=job.copy(progress=90+(pct/20),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
@@ -50,6 +57,7 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             mixed.delete()
             background?.delete()
             val published=publishToGallery(output)
+            if(published!=null) output.delete()
             job=job.copy(stage=JobStage.COMPLETE,progress=100,message=if(published!=null) "Export အောင်မြင်ပါပြီ · Movies/Recap Flow MM ထဲသိမ်းပြီးပါပြီ" else "Export အောင်မြင်ပါပြီ · App storage ထဲသိမ်းထားပါတယ်",exportPath=published?.toString() ?: output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.success()
         }catch(c:CancellationException){throw c}
