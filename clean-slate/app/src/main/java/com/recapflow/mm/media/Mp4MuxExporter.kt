@@ -28,9 +28,10 @@ object Mp4MuxExporter {
         val videoExtractor=MediaExtractor()
         val audioExtractor=MediaExtractor()
         var muxer:MediaMuxer?=null
-        val descriptor=context.contentResolver.openFileDescriptor(video,"r") ?: error("Video ဖိုင်ကိုဖွင့်မရပါ။")
+        var descriptor:android.os.ParcelFileDescriptor?=null
         try {
             encodeAac(mixedWav,audioOnly)
+            descriptor=context.contentResolver.openFileDescriptor(video,"r") ?: error("Video ဖိုင်ကိုဖွင့်မရပါ။")
             videoExtractor.setDataSource(descriptor.fileDescriptor)
             audioExtractor.setDataSource(audioOnly.absolutePath)
             val videoTrack=(0 until videoExtractor.trackCount).firstOrNull{videoExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/")==true} ?: error("Video track မတွေ့ပါ။")
@@ -68,7 +69,7 @@ object Mp4MuxExporter {
             onProgress(100)
             output
         } finally {
-            runCatching{muxer?.release()};videoExtractor.release();audioExtractor.release();descriptor.close();audioOnly.delete()
+            runCatching{muxer?.release()};videoExtractor.release();audioExtractor.release();runCatching{descriptor?.close()};audioOnly.delete()
         }
     }
 
