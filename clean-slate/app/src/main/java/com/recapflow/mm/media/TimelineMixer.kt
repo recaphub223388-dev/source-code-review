@@ -13,10 +13,11 @@ object TimelineMixer {
     const val OUTPUT_RATE=48000
     const val OUTPUT_CHANNELS=2
 
-    fun mix(clips:List<GeneratedClip>,durationMs:Long,output:File,onProgress:(Int)->Unit={}):File {
+    fun mix(clips:List<GeneratedClip>,durationMs:Long,output:File,backgroundFile:File?=null,backgroundVolume:Double=0.15,onProgress:(Int)->Unit={}):File {
         require(clips.isNotEmpty()) { "TTS clips မရှိပါ။" }
         require(durationMs>0) { "Video duration မမှန်ပါ။" }
         val readers=clips.sortedBy{it.startMs}.map { ClipReader(it) }
+        val background=backgroundFile?.takeIf{it.isFile&&it.length()>44L}?.let{BackgroundReader(it)}
         try {
             readers.forEach { require(it.channels in 1..2 && it.bits==16) { "လက်ရှိ TTS timeline က 16-bit PCM WAV ကိုသာ လက်ခံပါတယ်။" } }
             readers.forEach { require(it.startMs+it.durationMs<=durationMs+250) { "Scene "+(it.index+1)+" အသံက Video အဆုံးထက်ကျော်နေပါတယ်။" } }
@@ -72,6 +73,35 @@ object TimelineMixer {
                             mix[target+1]+=value*0.88
                         }
                     }
+                                        if(background!=null && backgroundVolume>0.0) {
+                        val bgStart=((frameStart.toDouble()*background.sampleRate)/OUTPUT_RATE).toInt()
+                        val bgEnd=ceil(((frameStart+count).toDouble()*background.sampleRate)/OUTPUT_RATE).toInt()+2
+                        val bgFrames=(bgEnd-bgStart).coerceAtLeast(0)
+                        val bgBytes=ByteArray(bgFrames*background.channels*2)
+                        background.file.seek(44L+bgStart.toLong()*background.channels*2L)
+                        val bgRead=runCatching{background.file.read(bgBytes)}.getOrDefault(-1)
+                        val available=if(bgRead>0) bgRead/(background.channels*2) else 0
+                        for(outFrame in 0 until count) {
+                            val pos=(frameStart+outFrame).toDouble()*background.sampleRate/OUTPUT_RATE
+                            val local=pos-bgStart
+                            val i0=local.toInt().coerceIn(0,max(0,available-1))
+                            val i1=min(available-1,i0+1)
+                            if(available<=0) continue
+                            val frac=(local-i0).coerceIn(0.0,1.0)
+                            fun bgSample(frame:Int,channel:Int):Double {
+                                val ch=if(background.channels==1) 0 else channel
+                                val at=(frame*background.channels+ch)*2
+                                val lo=bgBytes[at].toInt() and 255
+                                val hi=bgBytes[at+1].toInt()
+                                return ((hi shl 8) or lo).toShort().toDouble()
+                            }
+                            val target=outFrame*2
+                            for(channel in 0..1) {
+                                val value=bgSample(i0,channel)*(1.0-frac)+bgSample(i1,channel)*frac
+                                mix[target+channel]+=value*backgroundVolume
+                            }
+                        }
+                    }
                     val buffer=ByteBuffer.allocate(count*OUTPUT_CHANNELS*2).order(ByteOrder.LITTLE_ENDIAN)
                     mix.forEach { buffer.putShort(it.toInt().coerceIn(-32768,32767).toShort()) }
                     out.write(buffer.array())
@@ -86,7 +116,7 @@ object TimelineMixer {
                 writeShort(out,OUTPUT_CHANNELS*2); writeShort(out,16); out.write("data".toByteArray(Charsets.US_ASCII)); writeInt(out,dataBytes.toInt())
             }
             return output
-        } finally { readers.forEach { runCatching{it.file.close()} } }
+        } finally { readers.forEach { runCatching{it.file.close()} }; runCatching{background?.file?.close()} }
     }
 
     private class ClipReader(clip:GeneratedClip) {
@@ -103,6 +133,16 @@ object TimelineMixer {
             file.seek(34); bits=readShort(file)
             require(file.length()>=44 && sampleRate>0) { "Scene "+(index+1)+" WAV header မမှန်ပါ။" }
             durationMs=(file.length()-44L)*1000L/(sampleRate.toLong()*channels*bits/8)
+        }
+    }
+    private class BackgroundReader(val file:RandomAccessFile) {
+        val channels:Int
+        val sampleRate:Int
+        init {
+            file.seek(22);channels=readShort(file)
+            file.seek(24);sampleRate=readInt(file)
+            file.seek(34);val bits=readShort(file)
+            require(channels in 1..2 && sampleRate>0 && bits==16) { "Original audio PCM format မထောက်ပံ့ပါ။" }
         }
     }
     private fun readInt(f:RandomAccessFile)=Integer.reverseBytes(f.readInt())
