@@ -3,13 +3,13 @@ package com.recapflow.mm
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.recapflow.mm.core.*
 import com.recapflow.mm.pipeline.ArtifactStore
+import com.recapflow.mm.pipeline.BurmeseScriptLine
 import com.recapflow.mm.pipeline.WorkflowWorker
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -25,32 +25,37 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     private val notice = kotlinx.coroutines.flow.MutableStateFlow("Create a new project to begin")
     val state = combine(store.jobs, selectedUri, selectedName, selectedMode, notice) { jobs, uri, name, mode, msg ->
         StudioUiState(uri, name, mode, jobs, vault.assemblyKey().isNotBlank(), vault.geminiKey().isNotBlank(), false, msg)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudioUiState())
+    }.stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), SharingStarted.WhileSubscribed(5_000), StudioUiState())
 
-    fun selectVideo(uri: Uri, displayName: String) {
-        selectedUri.value = uri.toString()
-        selectedName.value = displayName
-        notice.value = "Video selected. Choose a workflow and create the project."
-    }
-    fun selectMode(mode: ProjectMode) { selectedMode.value = mode }
-    fun saveAssemblyKey(value: String) { vault.saveAssemblyKey(value); notice.value = "AssemblyAI key saved securely on this device." }
-    fun saveGeminiKey(value: String) { vault.saveGeminiKey(value); notice.value = "Gemini key saved securely on this device." }
+    fun selectVideo(uri: Uri, displayName: String) { selectedUri.value=uri.toString(); selectedName.value=displayName; notice.value="Video selected. Choose a workflow and create the project." }
+    fun selectMode(mode: ProjectMode) { selectedMode.value=mode }
+    fun saveAssemblyKey(value: String) { vault.saveAssemblyKey(value); notice.value="AssemblyAI key saved securely on this device." }
+    fun saveGeminiKey(value: String) { vault.saveGeminiKey(value); notice.value="Gemini key saved securely on this device." }
     fun createProject() {
-        val uri = selectedUri.value ?: run { notice.value = "Select a video first."; return }
-        val now = System.currentTimeMillis()
-        val job = ProjectJob(UUID.randomUUID().toString(), selectedName.value.ifBlank { "Untitled video" }, uri, selectedMode.value, createdAt=now, updatedAt=now)
-        store.upsert(job)
-        notice.value = "Project created. Start processing from Projects."
+        val uri=selectedUri.value ?: run { notice.value="Select a video first."; return }
+        val now=System.currentTimeMillis()
+        store.upsert(ProjectJob(UUID.randomUUID().toString(),selectedName.value.ifBlank { "Untitled video" },uri,selectedMode.value,createdAt=now,updatedAt=now))
+        notice.value="Project created. Start processing from Projects."
     }
     fun startJob(id: String) {
-        if (vault.assemblyKey().isBlank()) { notice.value = "AssemblyAI API key အရင်ထည့်ပါ။"; return }
-        if (vault.geminiKey().isBlank()) { notice.value = "Gemini API key အရင်ထည့်ပါ။"; return }
-        val request = OneTimeWorkRequestBuilder<WorkflowWorker>()
-            .setInputData(Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).build())
-            .addTag("recapflow-" + id).build()
-        WorkManager.getInstance(getApplication()).enqueueUniqueWork(id,ExistingWorkPolicy.KEEP,request)
-        notice.value = "Pipeline queued. It will continue as a foreground background task."
+        if(vault.assemblyKey().isBlank()) { notice.value="AssemblyAI API key အရင်ထည့်ပါ။"; return }
+        if(vault.geminiKey().isBlank()) { notice.value="Gemini API key အရင်ထည့်ပါ။"; return }
+        enqueue(id,false)
     }
-    fun scriptFor(id: String) = store.find(id)?.scriptPath?.let { path -> runCatching { ArtifactStore(getApplication()).readScript(path) }.getOrNull() }.orEmpty()
-    fun updateNotice(value: String) { notice.value = value }
+    fun regenerateScript(id: String) {
+        if(vault.geminiKey().isBlank()) { notice.value="Gemini API key အရင်ထည့်ပါ။"; return }
+        enqueue(id,true)
+    }
+    private fun enqueue(id: String, regenerate: Boolean) {
+        val data=Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).putBoolean(WorkflowWorker.KEY_REGENERATE_ONLY,regenerate).build()
+        val request=OneTimeWorkRequestBuilder<WorkflowWorker>().setInputData(data).addTag("recapflow-"+id).build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(id+(if(regenerate) "-regenerate" else ""),ExistingWorkPolicy.REPLACE,request)
+        notice.value=if(regenerate) "Gemini Script regeneration queued." else "Pipeline queued. It continues as a foreground background task."
+    }
+    fun scriptFor(id: String): List<BurmeseScriptLine> = store.find(id)?.scriptPath?.let { path -> runCatching { ArtifactStore(getApplication()).readScript(path) }.getOrNull() }.orEmpty()
+    fun saveScript(id: String, lines: List<BurmeseScriptLine>) {
+        val file=ArtifactStore(getApplication()).writeScript(id,lines)
+        store.find(id)?.let { store.upsert(it.copy(scriptPath=file.absolutePath,message="Script edits saved. TTS can use this version.",updatedAt=System.currentTimeMillis())) }
+        notice.value="Script edits saved."
+    }
 }
