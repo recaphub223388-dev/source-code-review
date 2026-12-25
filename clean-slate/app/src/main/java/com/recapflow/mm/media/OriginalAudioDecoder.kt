@@ -60,11 +60,14 @@ object OriginalAudioDecoder {
                 }
             }
             if(!raw.exists()||raw.length()==0L)return@withContext null
-            val pcm=raw.readBytes();output.parentFile?.mkdirs()
+            val pcmSize=raw.length()
+            require(pcmSize<=0x7FFFFFFFL) { "Original audio WAV size က 2GB ကျော်နေပါတယ်။" }
+            output.parentFile?.mkdirs()
             FileOutputStream(output).use{out->
-                out.write("RIFF".toByteArray());writeInt(out,36+pcm.size);out.write("WAVEfmt ".toByteArray());writeInt(out,16)
+                out.write("RIFF".toByteArray());writeInt(out,36+pcmSize.toInt());out.write("WAVEfmt ".toByteArray());writeInt(out,16)
                 writeShort(out,1);writeShort(out,channels);writeInt(out,rate);writeInt(out,rate*channels*2);writeShort(out,channels*2);writeShort(out,16)
-                out.write("data".toByteArray());writeInt(out,pcm.size);out.write(pcm)
+                out.write("data".toByteArray());writeInt(out,pcmSize.toInt())
+                raw.inputStream().use{input->input.copyTo(out,1024*1024)}
             }
             output
         }finally{runCatching{codec?.stop()};codec?.release();extractor.release();raw.delete()}
