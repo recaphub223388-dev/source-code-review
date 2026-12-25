@@ -55,6 +55,7 @@ object Mp4MuxExporter {
                 buffer.clear()
                 val read=extractor.readSampleData(buffer,0)
                 if(read<0){if(chooseVideo)vDone=true else aDone=true;continue}
+                buffer.position(0);buffer.limit(read)
                 info.offset=0;info.size=read;info.presentationTimeUs=extractor.sampleTime;info.flags=extractor.sampleFlags
                 muxer.writeSampleData(if(chooseVideo)outVideo else outAudio,buffer,info)
                 if(chooseVideo){onProgress((extractor.sampleTime*100/(videoDurationUs(videoExtractor,videoFormat).coerceAtLeast(1))).toInt().coerceIn(0,99))}
