@@ -106,6 +106,10 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             if (job.stage == JobStage.REVIEW && job.scriptPath != null) {
                                 OutlinedButton(onClick={activeScriptJobId=job.id;activeScript=vm.scriptFor(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Review Burmese script") }
                                 OutlinedButton(onClick={vm.regenerateScript(job.id)},modifier=Modifier.fillMaxWidth()) { Text("↻ Regenerate script") }
+                                Button(onClick={vm.generateVoices(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Generate voice clips") }
+                            }
+                            if (job.stage == JobStage.TIMELINE) {
+                                Text("Voice generation complete · " + job.progress + "%",color=Cyan,fontWeight=FontWeight.Bold)
                             }
                         }
                     }
