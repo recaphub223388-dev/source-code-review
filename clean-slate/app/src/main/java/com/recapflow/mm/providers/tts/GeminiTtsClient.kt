@@ -3,6 +3,7 @@ package com.recapflow.mm.providers.tts
 import android.util.Base64
 import com.recapflow.mm.pipeline.BurmeseScriptLine
 import com.recapflow.mm.pipeline.ProviderException
+import com.recapflow.mm.pipeline.GeneratedClip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,8 +20,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
-
-data class GeneratedClip(val sceneIndex: Int, val startMs: Long, val file: File, val durationMs: Long)
 
 class GeminiTtsClient(
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(180,TimeUnit.SECONDS).build(),
