@@ -3,7 +3,6 @@ on:
   push:
     branches: [rebuild/clean-slate-v1]
     paths:
-      - 'clean-slate/**'
       - '.github/workflows/build-clean-slate.yml'
   workflow_dispatch:
     inputs:
