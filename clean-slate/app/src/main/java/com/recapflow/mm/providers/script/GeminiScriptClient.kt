@@ -17,7 +17,7 @@ class GeminiScriptClient(
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(180, TimeUnit.SECONDS).build(),
     private val model: String = "gemini-2.5-flash"
 ) {
-    suspend fun createBurmeseScript(transcript: List<TranscriptLine>, apiKey: String, title: String, mode: String, onProgress: (Int, Int) -> Unit = {}): List<BurmeseScriptLine> = withContext(Dispatchers.IO) {
+    suspend fun createBurmeseScript(transcript: List<TranscriptLine>, apiKey: String, title: String, mode: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<BurmeseScriptLine> = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Gemini API key မထည့်ရသေးပါ။" }
         if (transcript.isEmpty()) throw ProviderException("Transcript မရှိပါ။")
         val output = mutableListOf<BurmeseScriptLine>()
