@@ -21,17 +21,24 @@ object TimelineMixer {
             readers.forEach { require(it.channels in 1..2 && it.bits==16) { "လက်ရှိ TTS timeline က 16-bit PCM WAV ကိုသာ လက်ခံပါတယ်။" } }
             readers.forEach { require(it.startMs+it.durationMs<=durationMs+250) { "Scene "+(it.index+1)+" အသံက Video အဆုံးထက်ကျော်နေပါတယ်။" } }
             output.parentFile?.mkdirs()
+            val expectedBytes=durationMs*OUTPUT_RATE*OUTPUT_CHANNELS*2L/1000L+44L
+            val freeBytes=output.parentFile?.usableSpace ?: output.usableSpace
+            require(freeBytes>expectedBytes*1.12) { "Timeline WAV အတွက် storage မလုံလောက်ပါ။ လိုအပ်ချက်ခန့်မှန်း " + (expectedBytes/1_000_000L) + " MB ဖြစ်ပါတယ်။" }
             RandomAccessFile(output,"rw").use { out ->
                 out.setLength(0); out.write(ByteArray(44))
                 val totalFrames=durationMs*OUTPUT_RATE/1000L
                 val blockFrames=4800
                 var frameStart=0L
+                var nextClip=0
+                val active=mutableListOf<ClipReader>()
                 while(frameStart<totalFrames) {
                     val count=min(blockFrames.toLong(),totalFrames-frameStart).toInt()
                     val mix=DoubleArray(count*OUTPUT_CHANNELS)
                     val blockStartMs=frameStart*1000.0/OUTPUT_RATE
                     val blockEndMs=(frameStart+count)*1000.0/OUTPUT_RATE
-                    readers.forEach { clip ->
+                    while(nextClip<readers.size && readers[nextClip].startMs<blockEndMs) active.add(readers[nextClip++])
+                    active.removeAll { it.startMs+it.durationMs<=blockStartMs }
+                    active.forEach { clip ->
                         val overlapStart=max(blockStartMs,clip.startMs.toDouble())
                         val overlapEnd=min(blockEndMs,(clip.startMs+clip.durationMs).toDouble())
                         if(overlapEnd<=overlapStart) return@forEach
