@@ -1,4 +1,5 @@
 name: Recap Flow MM Clean-Slate v2 Build
+# Build latest clean-slate architecture after media pipeline integration
 on:
   push:
     branches: [rebuild/clean-slate-v1]
