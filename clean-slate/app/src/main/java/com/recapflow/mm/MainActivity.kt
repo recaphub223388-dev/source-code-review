@@ -169,6 +169,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             if (job.stage == JobStage.COMPLETE) {
                                 Text("Export complete",color=Cyan,fontWeight=FontWeight.Bold)
                                 Text(job.exportPath ?: "",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                                Button(onClick={vm.openExport(job.exportPath)},modifier=Modifier.fillMaxWidth()) { Text("Open exported video") }
                             }
                         }
                     }
