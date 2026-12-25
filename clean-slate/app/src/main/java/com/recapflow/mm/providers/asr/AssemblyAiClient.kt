@@ -51,7 +51,7 @@ class AssemblyAiClient(
         }
         onStatus("AssemblyAI transcription job စတင်နေပါတယ်")
         val createPayload = JSONObject().put("audio_url", uploadUrl).put("language_detection", true)
-            .put("speech_models", org.json.JSONArray().put("universal-2"))
+            .put("speech_models", org.json.JSONArray().put("universal-2"))\n            .put("speaker_labels", true)
         val createRequest = Request.Builder().url("https://api.assemblyai.com/v2/transcript")
             .header("Authorization", apiKey)
             .post(createPayload.toString().toRequestBody("application/json".toMediaType())).build()
@@ -87,9 +87,33 @@ class AssemblyAiClient(
                 TranscriptLine(i, u.optLong("start"), u.optLong("end"), u.optString("text"), u.optString("speaker").ifBlank { null })
             }
         } else {
-            val text = completed.optString("text")
-            if (text.isBlank()) throw ProviderException("Transcript ဗလာဖြစ်နေပါတယ်။ AssemblyAI language support ကို စစ်ဆေးပါ။")
-            listOf(TranscriptLine(0, 0L, 0L, text))
+            val words=completed.optJSONArray("words")
+            if(words==null || words.length()==0) throw ProviderException("AssemblyAI က timestamp ပါတဲ့ utterance/word data မပေးပါ။")
+            val lines=mutableListOf<TranscriptLine>()
+            val text=StringBuilder()
+            var start=0L;var end=0L;var speaker:String?=null;var count=0
+            fun flush(){
+                val value=text.toString().trim()
+                if(value.isNotBlank()) lines += TranscriptLine(lines.size,start,end,value,speaker)
+                text.clear();count=0;speaker=null
+            }
+            for(i in 0 until words.length()){
+                val word=words.getJSONObject(i)
+                val token=word.optString("text").trim()
+                if(token.isBlank()) continue
+                val wordStart=word.optLong("start");val wordEnd=word.optLong("end")
+                val nextSpeaker=word.optString("speaker").ifBlank{null}
+                val pause=end>0L && wordStart-end>750L
+                val speakerChange=speaker!=null && nextSpeaker!=null && speaker!=nextSpeaker
+                if(text.isNotEmpty() && (pause || speakerChange || count>=14)) flush()
+                if(text.isEmpty()) { start=wordStart;speaker=nextSpeaker }
+                if(text.isNotEmpty()) text.append(' ')
+                text.append(token);end=wordEnd;count++
+                if(token.endsWith(".")||token.endsWith("?")||token.endsWith("!")) flush()
+            }
+            flush()
+            if(lines.isEmpty()) throw ProviderException("AssemblyAI transcript မှာ အသုံးပြုနိုင်တဲ့ timestamp မရှိပါ။")
+            lines
         }
     }
 }
