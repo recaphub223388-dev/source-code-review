@@ -3,6 +3,7 @@ package com.recapflow.mm
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -25,7 +26,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     private val notice = kotlinx.coroutines.flow.MutableStateFlow("Create a new project to begin")
     val state = combine(store.jobs, selectedUri, selectedName, selectedMode, notice) { jobs, uri, name, mode, msg ->
         StudioUiState(uri, name, mode, jobs, vault.assemblyKey().isNotBlank(), vault.geminiKey().isNotBlank(), false, msg)
-    }.stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), SharingStarted.WhileSubscribed(5_000), StudioUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudioUiState())
 
     fun selectVideo(uri: Uri, displayName: String) { selectedUri.value=uri.toString(); selectedName.value=displayName; notice.value="Video selected. Choose a workflow and create the project." }
     fun selectMode(mode: ProjectMode) { selectedMode.value=mode }
