@@ -1,5 +1,5 @@
 name: Recap Flow MM Clean-Slate v2 Build
-# Build latest clean-slate architecture after media pipeline integration and compile fix
+# Build clean-slate v2 plus timestamped Myanmar SRT export
 on:
   push:
     branches: [rebuild/clean-slate-v1]
