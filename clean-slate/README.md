@@ -20,6 +20,7 @@ This branch is a clean Android project. It does not import the legacy app source
 - Fingerprinted TTS clip cache so completed clips can be reused after a worker restart.
 - Streamed PCM timeline mix, optional original audio at reduced volume, AAC encoding and source-video stream-copy MP4 muxing.
 - Completed MP4 is published to Movies/Recap Flow MM on Android 10+.
+- Myanmar Subtitle mode exports a timestamped UTF-8 SRT sidecar to Downloads/Recap Flow MM on Android 10+; subtitle cues retain transcript-derived timing.
 
 ## Removed
 - FAL key / FAL rendering.
@@ -30,6 +31,7 @@ This branch is a clean Android project. It does not import the legacy app source
 ## Important limitations before release
 - AssemblyAI language coverage and timestamp quality must be validated with the user's actual source-language videos and key.
 - A two-hour stereo 48 kHz PCM timeline is about 1.38 GB; original-audio preservation temporarily requires additional storage. The app checks free space before creating the main mix, but a real-device storage stress test is still required.
-- The current export pipeline replaces source dialogue with generated speech while retaining low-volume source ambience. It does not yet implement hard-burned Myanmar subtitles or a full subtitle-layout editor.
+- Myanmar Subtitle mode currently exports a separate SRT file; hard-burned subtitles, font/position styling and a full subtitle-layout editor are not implemented yet.
+- The dubbing export pipeline replaces source dialogue with generated speech while retaining low-volume source ambience.
 - Speaker A/B currently map to the configured male/female voice profiles; diarization accuracy must be tested.
 - No APK from this branch is considered release-ready until CI compiles the latest commit and the user tests it on-device with short, long and two-hour videos.
