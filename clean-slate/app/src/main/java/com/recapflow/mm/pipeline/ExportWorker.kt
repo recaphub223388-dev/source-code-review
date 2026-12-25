@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.recapflow.mm.core.JobStage
 import com.recapflow.mm.core.JobStore
 import com.recapflow.mm.media.Mp4MuxExporter
+import com.recapflow.mm.media.OriginalAudioDecoder
 import com.recapflow.mm.media.TimelineMixer
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -31,8 +32,10 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             job=job.copy(stage=JobStage.TIMELINE,progress=90,message="Audio timeline တည်ဆောက်နေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
             val video=Uri.parse(job.videoUri)
             val duration=Mp4MuxExporter.videoDurationMs(applicationContext,video)
+            val sourceBackground=File(applicationContext.cacheDir,"rfmm_jobs/"+id+"/source_background.wav")
+            val background=OriginalAudioDecoder.decode(applicationContext,video,sourceBackground)
             val mixed=File(applicationContext.cacheDir,"rfmm_jobs/"+id+"/timeline_48k.wav")
-            TimelineMixer.mix(clips,duration,mixed){pct->
+            TimelineMixer.mix(clips,duration,mixed,background,0.15){pct->
                 job=job.copy(progress=90+(pct/5),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             job=job.copy(stage=JobStage.EXPORT,progress=95,message="Video နဲ့ AAC audio ပေါင်းနေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
@@ -41,6 +44,7 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
                 job=job.copy(progress=95+(pct/20),message="MP4 export "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             mixed.delete()
+            background?.delete()
             job=job.copy(stage=JobStage.COMPLETE,progress=100,message="Export အောင်မြင်ပါပြီ",exportPath=output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.success()
         }catch(c:CancellationException){throw c}
