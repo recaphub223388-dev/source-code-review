@@ -4,11 +4,16 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.recapflow.mm.core.*
+import com.recapflow.mm.pipeline.ArtifactStore
+import com.recapflow.mm.pipeline.WorkflowWorker
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 class StudioViewModel(app: Application) : AndroidViewModel(app) {
@@ -35,7 +40,17 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val job = ProjectJob(UUID.randomUUID().toString(), selectedName.value.ifBlank { "Untitled video" }, uri, selectedMode.value, createdAt=now, updatedAt=now)
         store.upsert(job)
-        notice.value = "Project created. Pipeline setup is the next implementation milestone."
+        notice.value = "Project created. Start processing from Projects."
     }
+    fun startJob(id: String) {
+        if (vault.assemblyKey().isBlank()) { notice.value = "AssemblyAI API key အရင်ထည့်ပါ။"; return }
+        if (vault.geminiKey().isBlank()) { notice.value = "Gemini API key အရင်ထည့်ပါ။"; return }
+        val request = OneTimeWorkRequestBuilder<WorkflowWorker>()
+            .setInputData(Data.Builder().putString(WorkflowWorker.KEY_JOB_ID,id).build())
+            .addTag("recapflow-" + id).build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(id,ExistingWorkPolicy.KEEP,request)
+        notice.value = "Pipeline queued. It will continue as a foreground background task."
+    }
+    fun scriptFor(id: String) = store.find(id)?.scriptPath?.let { path -> runCatching { ArtifactStore(getApplication()).readScript(path) }.getOrNull() }.orEmpty()
     fun updateNotice(value: String) { notice.value = value }
 }
