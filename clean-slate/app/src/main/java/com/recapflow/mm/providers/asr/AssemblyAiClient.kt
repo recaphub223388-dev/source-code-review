@@ -51,7 +51,8 @@ class AssemblyAiClient(
         }
         onStatus("AssemblyAI transcription job စတင်နေပါတယ်")
         val createPayload = JSONObject().put("audio_url", uploadUrl).put("language_detection", true)
-            .put("speech_models", org.json.JSONArray().put("universal-2"))\n            .put("speaker_labels", true)
+            .put("speech_models", org.json.JSONArray().put("universal-2"))
+            .put("speaker_labels", true)
         val createRequest = Request.Builder().url("https://api.assemblyai.com/v2/transcript")
             .header("Authorization", apiKey)
             .post(createPayload.toString().toRequestBody("application/json".toMediaType())).build()
