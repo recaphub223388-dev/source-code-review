@@ -157,7 +157,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             Text(job.title,color=Color.White,fontWeight=FontWeight.Bold)
                             Text("${job.mode.title} · ${job.stage.title}",color=Cyan)
                             Text(job.message,color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
-                            Text("Elapsed · "+elapsedLabel(job.elapsedMs),color=Cyan,style=MaterialTheme.typography.labelSmall)
+                            Text("Elapsed · "+elapsedLabel(liveElapsed),color=Cyan,style=MaterialTheme.typography.labelSmall)
                             LinearProgressIndicator(progress={job.progress/100f},modifier=Modifier.fillMaxWidth())
                             if (job.stage == JobStage.CREATED || job.stage == JobStage.FAILED) {
                                 Button(onClick={vm.startJob(job.id)},modifier=Modifier.fillMaxWidth()) { Text(if(job.stage==JobStage.FAILED) "Retry pipeline" else "Start processing") }
