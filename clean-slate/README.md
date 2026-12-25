@@ -1,24 +1,35 @@
-# Recap Flow MM — Clean Rebuild (v2)
+# Recap Flow MM — Clean Rebuild v2
 
-This is a new Android application implementation, isolated from the legacy APK source and backup.
+This branch is a clean Android project. It does not import the legacy app source tree. The old backup and original `Recap-Flow-MM` repository remain untouched.
 
-## Product goals
-- Native Android app for Movie Recap, Recap Translate, Video Dubbing, Video Translate and Myanmar Subtitle.
-- Designed around long videos (up to 2 hours), persisted jobs, resumable stages and background execution.
-- Only two user API credentials: AssemblyAI (ASR) and Gemini (script / Gemini TTS). Edge TTS remains a no-key speech option.
-- Burmese script validation and editable script review before voice generation.
-- Deterministic, independently verified audio/video timeline and export.
-- No FAL, no Groq key, no VoxCPM2, no ONNX, no voice-clone backend, no paid rendering server.
+## Product scope
+- Movie Recap
+- Recap Translate
+- Video Dubbing
+- Video Translate
+- Myanmar Subtitle
 
-## Architecture
-- `core/model`: explicit project, stage and media models.
-- `core/data`: durable project repository and encrypted local API-key vault.
-- `pipeline`: WorkManager-owned foreground job execution, checkpointing and cancellation.
-- `providers/asr`: AssemblyAI adapter with upload, asynchronous polling, retry/backoff and transcript timestamp normalization.
-- `providers/script`: Gemini structured script generation, Burmese Unicode validation and user-triggered regeneration.
-- `providers/tts`: Edge and Gemini providers behind one contract; provider selection is never silently changed.
-- `media/timeline`: sample-based audio placement, drift accounting, source-gap verification and Media3 export.
-- `ui`: Compose screens for Studio, Projects, Script Editor, Voice, Export and Settings.
+## New architecture
+- Native Kotlin + Jetpack Compose application.
+- Encrypted on-device key vault: one AssemblyAI key and one Gemini key. No Groq or FAL key.
+- Project-scoped persistent job records; each project has its own transcript, script, voice clips and export path.
+- WorkManager foreground workers for media preparation, ASR/script generation, TTS and MP4 export.
+- AssemblyAI audio upload, asynchronous transcript polling, diarization and timestamped utterance/word recovery.
+- Gemini mode-aware Burmese script generation, Unicode checks, CJK rejection, editable script review and transcript-backed regeneration.
+- Explicit TTS provider selection: Edge TTS (Thiha/Nilar through the configured Edge endpoint) or Gemini TTS. No silent provider fallback.
+- Fingerprinted TTS clip cache so completed clips can be reused after a worker restart.
+- Streamed PCM timeline mix, optional original audio at reduced volume, AAC encoding and source-video stream-copy MP4 muxing.
+- Completed MP4 is published to Movies/Recap Flow MM on Android 10+.
 
-## Build status
-This first clean-slate commit establishes the new app shell, project persistence model and encrypted two-key settings. It is not yet a feature-complete release. Provider adapters, WorkManager pipeline, script editor, TTS and timeline/export are subsequent implementation milestones and must pass compile + integration tests before an APK is called ready.
+## Removed
+- FAL key / FAL rendering.
+- Groq API key and Groq Whisper.
+- VoxCPM2, ONNX and voice-clone backend.
+- Any mandatory paid cloud-render service.
+
+## Important limitations before release
+- AssemblyAI language coverage and timestamp quality must be validated with the user's actual source-language videos and key.
+- A two-hour stereo 48 kHz PCM timeline is about 1.38 GB; original-audio preservation temporarily requires additional storage. The app checks free space before creating the main mix, but a real-device storage stress test is still required.
+- The current export pipeline replaces source dialogue with generated speech while retaining low-volume source ambience. It does not yet implement hard-burned Myanmar subtitles or a full subtitle-layout editor.
+- Speaker A/B currently map to the configured male/female voice profiles; diarization accuracy must be tested.
+- No APK from this branch is considered release-ready until CI compiles the latest commit and the user tests it on-device with short, long and two-hour videos.
