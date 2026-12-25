@@ -191,9 +191,13 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                                 Button(onClick={vm.exportVideo(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Export MP4") }
                             }
                             if (job.stage == JobStage.COMPLETE) {
-                                Text("Export complete",color=Cyan,fontWeight=FontWeight.Bold)
+                                Text(if(job.mode==ProjectMode.SUBTITLE) "Myanmar subtitle complete" else "Export complete",color=Cyan,fontWeight=FontWeight.Bold)
                                 Text(job.exportPath ?: "",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
-                                Button(onClick={vm.openExport(job.exportPath)},modifier=Modifier.fillMaxWidth()) { Text("Open exported video") }
+                                if(job.mode==ProjectMode.SUBTITLE) {
+                                    Button(onClick={vm.openSubtitle(job.exportPath)},modifier=Modifier.fillMaxWidth()) { Text("Open Myanmar SRT") }
+                                } else {
+                                    Button(onClick={vm.openExport(job.exportPath)},modifier=Modifier.fillMaxWidth()) { Text("Open exported video") }
+                                }
                             }
                         }
                     }
