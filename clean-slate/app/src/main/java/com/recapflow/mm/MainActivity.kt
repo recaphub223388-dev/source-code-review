@@ -50,8 +50,9 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var tab by remember { mutableStateOf("Studio") }
     var assembly by remember { mutableStateOf("") }
     var gemini by remember { mutableStateOf("") }
-    var maleVoice by remember { mutableStateOf("Puck") }
-    var femaleVoice by remember { mutableStateOf("Kore") }
+    val savedVoices = vm.voiceProfiles()
+    var maleVoice by remember { mutableStateOf(savedVoices.first) }
+    var femaleVoice by remember { mutableStateOf(savedVoices.second) }
     var maleVoiceMenu by remember { mutableStateOf(false) }
     var femaleVoiceMenu by remember { mutableStateOf(false) }
     var activeScript by remember { mutableStateOf<List<BurmeseScriptLine>?>(null) }
