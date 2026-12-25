@@ -31,6 +31,10 @@ private val Ink = Color(0xFF0B1020)
 private val Panel = Color(0xFF151D32)
 private val Violet = Color(0xFF8B5CF6)
 private val Cyan = Color(0xFF22D3EE)
+private fun elapsedLabel(ms:Long):String {
+    val total=(ms/1000L).coerceAtLeast(0L)
+    return "%02d:%02d:%02d".format(total/3600L,(total%3600L)/60L,total%60L)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +104,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             Text(job.title,color=Color.White,fontWeight=FontWeight.Bold)
                             Text("${job.mode.title} · ${job.stage.title}",color=Cyan)
                             Text(job.message,color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                            Text("Elapsed · "+elapsedLabel(job.elapsedMs),color=Cyan,style=MaterialTheme.typography.labelSmall)
                             LinearProgressIndicator(progress={job.progress/100f},modifier=Modifier.fillMaxWidth())
                             if (job.stage == JobStage.CREATED || job.stage == JobStage.FAILED) {
                                 Button(onClick={vm.startJob(job.id)},modifier=Modifier.fillMaxWidth()) { Text(if(job.stage==JobStage.FAILED) "Retry pipeline" else "Start processing") }

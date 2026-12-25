@@ -28,7 +28,7 @@ class JobStore private constructor(context: Context) {
                 id=o.getString("id"),title=o.getString("title"),videoUri=o.getString("videoUri"),
                 mode=ProjectMode.valueOf(o.getString("mode")),stage=JobStage.valueOf(o.getString("stage")),
                 progress=o.optInt("progress"),message=o.optString("message"),createdAt=o.optLong("createdAt"),
-                updatedAt=o.optLong("updatedAt"),elapsedMs=o.optLong("elapsedMs"),
+                updatedAt=o.optLong("updatedAt"),elapsedMs=o.optLong("elapsedMs"),startedAt=o.optLong("startedAt"),
                 scriptPath=o.optString("scriptPath").ifBlank{null},exportPath=o.optString("exportPath").ifBlank{null}
             )
         }
@@ -37,7 +37,7 @@ class JobStore private constructor(context: Context) {
         val arr=JSONArray()
         items.forEach{j->arr.put(JSONObject().put("id",j.id).put("title",j.title).put("videoUri",j.videoUri)
             .put("mode",j.mode.name).put("stage",j.stage.name).put("progress",j.progress).put("message",j.message)
-            .put("createdAt",j.createdAt).put("updatedAt",j.updatedAt).put("elapsedMs",j.elapsedMs)
+            .put("createdAt",j.createdAt).put("updatedAt",j.updatedAt).put("elapsedMs",j.elapsedMs).put("startedAt",j.startedAt)
             .put("scriptPath",j.scriptPath?:"").put("exportPath",j.exportPath?:""))}
         val temp=File(file.parentFile,"projects-v2.tmp")
         temp.writeText(arr.toString())

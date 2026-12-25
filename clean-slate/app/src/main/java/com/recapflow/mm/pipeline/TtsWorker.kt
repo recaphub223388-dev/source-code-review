@@ -24,6 +24,7 @@ class TtsWorker(context:Context,params:WorkerParameters):CoroutineWorker(context
         val id=inputData.getString(KEY_JOB_ID) ?: return Result.failure()
         var job=store.find(id) ?: return Result.failure()
         return try {
+            if(job.startedAt==0L){job=job.copy(startedAt=System.currentTimeMillis());store.upsert(job)}
             val scriptPath=job.scriptPath ?: error("Script မရှိပါ။ အရင် Script Generate လုပ်ပါ။")
             val lines=artifacts.readScript(scriptPath)
             if(lines.isEmpty()) error("Script ဗလာဖြစ်နေပါတယ်။")
@@ -32,10 +33,10 @@ class TtsWorker(context:Context,params:WorkerParameters):CoroutineWorker(context
             val clips=TtsBatchService().generate(lines,vault.geminiKey(),File(applicationContext.filesDir,"projects-v2/"+id+"/audio"),
                 voiceFor={ line -> when(line.speaker?.uppercase()) { "B","2" -> "Kore"; "A","1" -> "Puck"; else -> "Zephyr" } },
                 concurrency=2,onProgress={ done,total ->
-                    job=job.copy(progress=60+(done*30/total),message="Voice clips "+done+"/"+total,updatedAt=System.currentTimeMillis());store.upsert(job)
+                    job=job.copy(progress=60+(done*30/total),message="Voice clips "+done+"/"+total,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
                 })
             val manifest=artifacts.writeClips(id,clips)
-            job=job.copy(stage=JobStage.TIMELINE,progress=90,message="Voice clips အားလုံးပြီးပါပြီ။ Timeline စစ်ဆေးပြီး Export ဆက်လုပ်နိုင်ပါတယ်။",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.createdAt)
+            job=job.copy(stage=JobStage.TIMELINE,progress=90,message="Voice clips အားလုံးပြီးပါပြီ။ Timeline စစ်ဆေးပြီး Export ဆက်လုပ်နိုင်ပါတယ်။",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job)
             Result.success()
         } catch(c:CancellationException){throw c}

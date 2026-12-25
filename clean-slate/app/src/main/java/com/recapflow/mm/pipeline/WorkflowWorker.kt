@@ -28,9 +28,10 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val id = inputData.getString(KEY_JOB_ID) ?: return Result.failure()
         var job = store.find(id) ?: return Result.failure()
         val regenerateOnly = inputData.getBoolean(KEY_REGENERATE_ONLY,false)
+        if(job.startedAt==0L){job=job.copy(startedAt=System.currentTimeMillis());store.upsert(job)}
         suspend fun checkpoint(stage: JobStage, progress: Int, message: String) {
             job = job.copy(stage=stage,progress=progress,message=message,updatedAt=System.currentTimeMillis(),
-                elapsedMs=System.currentTimeMillis()-job.createdAt)
+                elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job); setProgress(androidx.work.workDataOf("progress" to progress,"message" to message))
             setForeground(foregroundInfo(message))
         }
@@ -46,7 +47,7 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 checkpoint(JobStage.TRANSCRIBE,12,"AssemblyAI သို့ audio ပို့နေပါတယ်")
                 val lines=AssemblyAiClient().transcribe(audio,vault.assemblyKey(),
                     onUploadProgress={ pct -> job=job.copy(progress=12+(pct*18/100),message="Audio upload "+pct+"%",updatedAt=System.currentTimeMillis());store.upsert(job) },
-                    onStatus={ msg -> job=job.copy(message=msg,updatedAt=System.currentTimeMillis());store.upsert(job) })
+                    onStatus={ msg -> job=job.copy(message=msg,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job) })
                 artifacts.writeTranscript(id,lines)
                 lines
             }
@@ -57,11 +58,11 @@ class WorkflowWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
             val scriptFile=artifacts.writeScript(id,script)
             job=job.copy(stage=JobStage.REVIEW,progress=60,message="မြန်မာ Script ရပါပြီ။ စစ်ဆေးပြီး TTS ဆက်လုပ်နိုင်ပါတယ်။",
-                scriptPath=scriptFile.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.createdAt)
+                scriptPath=scriptFile.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job); Result.success()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Throwable) {
-            job=job.copy(stage=JobStage.FAILED,message=error.message ?: "Pipeline failed",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.createdAt)
+            job=job.copy(stage=JobStage.FAILED,message=error.message ?: "Pipeline failed",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job); Result.failure(androidx.work.workDataOf("error" to (error.message ?: "unknown")))
         }
     }

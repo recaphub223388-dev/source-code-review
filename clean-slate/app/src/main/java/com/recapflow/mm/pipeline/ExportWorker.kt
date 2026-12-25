@@ -24,6 +24,7 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
         val id=inputData.getString(KEY_JOB_ID)?:return Result.failure()
         var job=store.find(id)?:return Result.failure()
         return try{
+            if(job.startedAt==0L){job=job.copy(startedAt=System.currentTimeMillis());store.upsert(job)}
             val clips=artifacts.readClips(id)
             if(clips.isEmpty())error("TTS clips မရှိပါ။")
             setForeground(info("Timeline audio mix စတင်နေပါတယ်"))
@@ -32,19 +33,19 @@ class ExportWorker(context:Context,params:WorkerParameters):CoroutineWorker(cont
             val duration=Mp4MuxExporter.videoDurationMs(applicationContext,video)
             val mixed=File(applicationContext.cacheDir,"rfmm_jobs/"+id+"/timeline_48k.wav")
             TimelineMixer.mix(clips,duration,mixed){pct->
-                job=job.copy(progress=90+(pct/5),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis());store.upsert(job)
+                job=job.copy(progress=90+(pct/5),message="Timeline mix "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             job=job.copy(stage=JobStage.EXPORT,progress=95,message="Video နဲ့ AAC audio ပေါင်းနေပါတယ်",updatedAt=System.currentTimeMillis());store.upsert(job)
             val output=File(applicationContext.filesDir,"projects-v2/"+id+"/RecapFlow-"+id.take(8)+".mp4")
             Mp4MuxExporter.export(applicationContext,video,mixed,output){pct->
-                job=job.copy(progress=95+(pct/20),message="MP4 export "+pct+"%",updatedAt=System.currentTimeMillis());store.upsert(job)
+                job=job.copy(progress=95+(pct/20),message="MP4 export "+pct+"%",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt);store.upsert(job)
             }
             mixed.delete()
-            job=job.copy(stage=JobStage.COMPLETE,progress=100,message="Export အောင်မြင်ပါပြီ",exportPath=output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.createdAt)
+            job=job.copy(stage=JobStage.COMPLETE,progress=100,message="Export အောင်မြင်ပါပြီ",exportPath=output.absolutePath,updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.success()
         }catch(c:CancellationException){throw c}
         catch(e:Throwable){
-            job=job.copy(stage=JobStage.FAILED,message=e.message ?: "Export failed",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.createdAt)
+            job=job.copy(stage=JobStage.FAILED,message=e.message ?: "Export failed",updatedAt=System.currentTimeMillis(),elapsedMs=System.currentTimeMillis()-job.startedAt)
             store.upsert(job);Result.failure()
         }
     }

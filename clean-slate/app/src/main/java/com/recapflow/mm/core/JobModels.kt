@@ -13,7 +13,7 @@ data class ProjectJob(
     val id: String, val title: String, val videoUri: String, val mode: ProjectMode,
     val stage: JobStage = JobStage.CREATED, val progress: Int = 0,
     val message: String = "Ready to start", val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis(), val elapsedMs: Long = 0L,
+    val updatedAt: Long = System.currentTimeMillis(), val elapsedMs: Long = 0L, val startedAt: Long = 0L,
     val scriptPath: String? = null, val exportPath: String? = null
 )
 data class StudioUiState(
