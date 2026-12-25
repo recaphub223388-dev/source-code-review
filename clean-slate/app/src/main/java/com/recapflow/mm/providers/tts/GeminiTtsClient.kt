@@ -52,12 +52,13 @@ class GeminiTtsClient(
         val bytes=Base64.decode(encoded,Base64.DEFAULT)
         val mime=inline.optString("mimeType")
         output.parentFile?.mkdirs()
-        if(mime.contains("wav",true)) output.writeBytes(bytes)
-        else {
-            val rate=Regex("rate=(\\d+)").find(mime)?.groupValues?.get(1)?.toIntOrNull() ?: 24000
-            writePcmWav(output,bytes,rate,1)
-        }
-        val duration=if(output.length()>44) ((output.length()-44)*1000L/(24000L*2L)) else 0L
+        var sampleRate=Regex("rate=(\\d+)").find(mime)?.groupValues?.get(1)?.toIntOrNull() ?: 24000
+        if(mime.contains("wav",true)) {
+            output.writeBytes(bytes)
+            if(bytes.size>=28) sampleRate=java.nio.ByteBuffer.wrap(bytes,24,4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+        } else writePcmWav(output,bytes,sampleRate,1)
+        val headerBytes=if(mime.contains("wav",true)) 44L else 44L
+        val duration=if(output.length()>headerBytes) ((output.length()-headerBytes)*1000L/(sampleRate.toLong()*2L)) else 0L
         GeneratedClip(-1,0L,output,duration)
     }
 
