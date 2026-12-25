@@ -51,6 +51,10 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var assembly by remember { mutableStateOf("") }
     var gemini by remember { mutableStateOf("") }
     val savedVoices = vm.voiceProfiles()
+    val savedTtsConfig = vm.ttsConfig()
+    var ttsProvider by remember { mutableStateOf(savedTtsConfig.first) }
+    var edgeUrl by remember { mutableStateOf(savedTtsConfig.second) }
+    var ttsMenu by remember { mutableStateOf(false) }
     var maleVoice by remember { mutableStateOf(savedVoices.first) }
     var femaleVoice by remember { mutableStateOf(savedVoices.second) }
     var maleVoiceMenu by remember { mutableStateOf(false) }
@@ -97,6 +101,21 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                                 }
                             }
                             Button(onClick={vm.createProject()},modifier=Modifier.fillMaxWidth(),enabled=state.selectedVideoUri!=null) { Text("Create project") }
+                        }
+                    }
+                    item {
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("Speech engine",color=Cyan,fontWeight=FontWeight.Bold)
+                            Box {
+                                OutlinedButton(onClick={ttsMenu=true}) { Text(if(ttsProvider=="EDGE") "Edge TTS · No API key" else "Gemini TTS") }
+                                DropdownMenu(expanded=ttsMenu,onDismissRequest={ttsMenu=false}) {
+                                    DropdownMenuItem(text={Text("Gemini TTS")},onClick={ttsProvider="GEMINI";ttsMenu=false})
+                                    DropdownMenuItem(text={Text("Edge TTS · Thiha / Nilar")},onClick={ttsProvider="EDGE";ttsMenu=false})
+                                }
+                            }
+                            OutlinedTextField(edgeUrl,{edgeUrl=it},modifier=Modifier.fillMaxWidth(),label={Text("Edge TTS server URL")},singleLine=true)
+                            Button(onClick={vm.saveTtsConfig(ttsProvider,edgeUrl)},modifier=Modifier.fillMaxWidth()) { Text("Save speech engine") }
+                            Text("Provider is explicit. No automatic fallback to a different voice engine.",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                         }
                     }
                     item {
