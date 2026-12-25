@@ -1,5 +1,5 @@
 name: Recap Flow MM Clean-Slate v2 Build
-# Build clean-slate v2 plus timestamped Myanmar SRT export
+# Build clean-slate v2 SRT exporter compile validation and cue-format fix
 on:
   push:
     branches: [rebuild/clean-slate-v1]
