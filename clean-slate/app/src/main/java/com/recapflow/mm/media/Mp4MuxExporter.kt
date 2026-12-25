@@ -25,7 +25,6 @@ object Mp4MuxExporter {
 
     suspend fun export(context:Context,video:Uri,mixedWav:File,output:File,onProgress:(Int)->Unit={}):File=withContext(Dispatchers.IO){
         val audioOnly=File(output.parentFile,output.nameWithoutExtension+"_audio.mp4")
-        encodeAac(mixedWav,audioOnly)
         val videoExtractor=MediaExtractor()
         val audioExtractor=MediaExtractor()
         var muxer:MediaMuxer?=null
@@ -77,6 +76,7 @@ object Mp4MuxExporter {
 
     private fun encodeAac(wav:File,output:File){
         require(wav.isFile&&wav.length()>44){"Mixed WAV မရှိပါ။"}
+        if(output.exists()) output.delete()
         val format=MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC,TimelineMixer.OUTPUT_RATE,TimelineMixer.OUTPUT_CHANNELS)
         format.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC)
         format.setInteger(MediaFormat.KEY_BIT_RATE,192000);format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,65536)
