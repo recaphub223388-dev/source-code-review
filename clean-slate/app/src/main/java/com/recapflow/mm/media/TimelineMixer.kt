@@ -140,7 +140,7 @@ object TimelineMixer {
                 source.seek(22);channels=readShort(source)
                 source.seek(24);sampleRate=readInt(source)
                 source.seek(34);bits=readShort(source)
-                require(source.length()>=44 && sampleRate>0) { "Scene "+(index+1)+" WAV header မမှန်ပါ။" }
+                require(source.length()>=44 && sampleRate>0 && channels in 1..2 && bits==16) { "Scene "+(index+1)+" WAV header မမှန်ပါ။" }
                 durationMs=(source.length()-44L)*1000L/(sampleRate.toLong()*channels*bits/8)
             }
         }
