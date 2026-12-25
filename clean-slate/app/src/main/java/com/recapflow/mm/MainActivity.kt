@@ -45,6 +45,7 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
     var tab by remember { mutableStateOf("Studio") }
     var assembly by remember { mutableStateOf("") }
     var gemini by remember { mutableStateOf("") }
+    var activeScript by remember { mutableStateOf<List<BurmeseScriptLine>?>(null) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
@@ -98,6 +99,12 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                             Text("${job.mode.title} · ${job.stage.title}",color=Cyan)
                             Text(job.message,color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                             LinearProgressIndicator(progress={job.progress/100f},modifier=Modifier.fillMaxWidth())
+                            if (job.stage == JobStage.CREATED || job.stage == JobStage.FAILED) {
+                                Button(onClick={vm.startJob(job.id)},modifier=Modifier.fillMaxWidth()) { Text(if(job.stage==JobStage.FAILED) "Retry pipeline" else "Start processing") }
+                            }
+                            if (job.stage == JobStage.REVIEW && job.scriptPath != null) {
+                                OutlinedButton(onClick={activeScript=vm.scriptFor(job.id)},modifier=Modifier.fillMaxWidth()) { Text("Review Burmese script") }
+                            }
                         }
                     }
                 }
@@ -122,6 +129,24 @@ private fun RecapFlowRoot(vm: StudioViewModel = viewModel()) {
                     item { Text(state.notice,color=Color(0xFFB8C4D9)) }
                 }
             }
+        }
+        if (activeScript != null) {
+            AlertDialog(
+                onDismissRequest={activeScript=null},
+                title={Text("Burmese script review")},
+                text={
+                    LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.heightIn(max=480.dp)) {
+                        items(activeScript!!) { line ->
+                            Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                Text("Scene " + (line.index+1),color=Cyan,style=MaterialTheme.typography.labelSmall)
+                                Text(line.burmeseText,color=Color.White)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                },
+                confirmButton={TextButton(onClick={activeScript=null}) { Text("Close") }}
+            )
         }
     }
 }
